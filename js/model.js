@@ -363,6 +363,57 @@ const Model = (() => {
     return it;
   }
 
+  // Mods: <item>…<mods><mod>CODE</mod>…</mods></item>.
+  // The save doesn't say which mod slots a weapon has, so the rules come from
+  // the code names: melee weapons take melee mods, other weapons take any gun
+  // mod (not every gun has every slot), armour takes mods for its body part.
+  // One mod per type: one Barrel, one Scope…, one mod per armour piece.
+  const MOD_CODE = /^ITM_(?:Crafting_)?(?:WeaponMod_(Melee|Ranged)_([A-Za-z]+)|ArmorMod_(Chest|Helmet|Legs))_/;
+  const MELEE_WEAPON = /^ITM_(DLC\d_)?(Crafting_|Crafing_)?Equip_Weapon_(Bladed|Blunt|Brawling|Melee)_/;
+  const ARMOR_PART = /^ITM_(DLC\d_)?(Crafting_|Crafing_)?Equip_Armor_(Chest|Helmet|Legs)/;
+  // "Melee", "Ranged", "Chest", "Helmet", "Legs", or null if the item takes no mods.
+  function modGroup(itemCode) {
+    if (gear("Weapon_").test(itemCode)) return MELEE_WEAPON.test(itemCode) ? "Melee" : "Ranged";
+    const armor = ARMOR_PART.exec(itemCode);
+    return armor ? armor[3] : null;
+  }
+  function modInfo(modCode) {
+    const m = MOD_CODE.exec(modCode);
+    if (!m) return null;
+    return m[3] ? { group: m[3], type: m[3] } : { group: m[1], type: m[1] + "_" + m[2] };
+  }
+  function modFits(itemCode, modCode) {
+    const info = modInfo(modCode);
+    return !!info && info.group === modGroup(itemCode);
+  }
+  let modCodes = null;
+  function modOptions(itemCode) {
+    if (!modGroup(itemCode)) return [];
+    modCodes ??= metaData.Items.filter(c => modInfo(c) && !isDevCode(c));
+    return modCodes.filter(c => modFits(itemCode, c));
+  }
+  function itemMods(item) { return children(child(item, "mods"), "mod").map(m => m.textContent); }
+  // Returns the code of the mod it replaced, or null.
+  function addMod(item, modCode) {
+    const itemCode = text(item, "templateName");
+    if (!modFits(itemCode, modCode)) throw new Error(`${displayName(modCode)} can't go on ${displayName(itemCode)}.`);
+    const type = modInfo(modCode).type;
+    const list = ensure(item, "mods");
+    const same = children(list, "mod").find(m => modInfo(m.textContent)?.type === type);
+    if (!same) { list.append(newEl(item.ownerDocument, "mod", modCode)); return null; }
+    const old = same.textContent;
+    same.textContent = modCode;
+    return old;
+  }
+  function removeMod(item, modCode) {
+    const list = child(item, "mods");
+    const m = children(list, "mod").find(x => x.textContent === modCode);
+    if (!m) return false;
+    m.remove();
+    if (!children(list, "mod").length) list.remove();
+    return true;
+  }
+
   // Vehicles
   // Player turrets are ITM_Vehicle_Turret_X with a matching ITM_VehicleWeapon_Turret_X
   // unlock. The rest are enemy turrets. VehicleWeapon codes are unlocks, not parts.
@@ -834,6 +885,7 @@ const Model = (() => {
     PERK_ABILITIES, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
     GEAR_SLOTS, slotLabel, equipped, equip, equipNew, unequip, outfitOptions,
+    modOptions, itemMods, addMod, removeMod,
     vehicleSlot, setVehiclePart, cars, carName,
     COLLECTIONS, collection, getCollection, addToCollection, removeFromCollection, missingFromCollection, collectionFor,
     isOutfitItem, unlockOutfit, outfitSets, outfitSetKey, outfitSetForItem,

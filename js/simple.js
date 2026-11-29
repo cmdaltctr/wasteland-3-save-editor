@@ -503,6 +503,39 @@ const SimpleEditor = (() => {
       codePicker({ ...pickerOpts, onPick: value => { if (pick(value)) { dialog.close(); render(); } } })));
   }
 
+  // "Mods…" button for weapons and armour; null for items that take no mods.
+  // The dialog closes after each change so the Undo in the toast stays right.
+  function modsButton(item) {
+    const code = text(item, "templateName");
+    const options = Model.modOptions(code);
+    if (!options.length) return null;
+    const open = () => {
+      const remove = m => () => {
+        Model.removeMod(item, m);
+        dialog.close();
+        done("Removed " + displayName(m));
+      };
+      const current = Model.itemMods(item).map(m => el("div.row",
+        wikiThumb(displayName(m)),
+        el("span.grow", el("strong", displayName(m)), el("span.code", m)),
+        el("button.icon", { type: "button", title: "Remove", onclick: remove(m) }, "✕")));
+      const picker = codePicker({
+        entries: options, placeholder: "Search mods…", thumbs: true,
+        onPick: m => {
+          let old;
+          try { old = Model.addMod(item, m); } catch (e) { toast(e.message); return; }
+          dialog.close();
+          done(old ? `Replaced ${displayName(old)} with ${displayName(m)}` : "Added " + displayName(m));
+        },
+      });
+      const dialog = modal("Mods: " + displayName(code), el("div",
+        current.length ? el("div.rows", current) : el("p.muted", "No mods."),
+        el("p.hint", "A new mod replaces one of the same type. Not every gun has every slot, so check it in game."),
+        picker));
+    };
+    return el("button.btn", { type: "button", dataset: { key: "mods-" + text(item, "uid") }, onclick: open }, "Mods…");
+  }
+
   function renderEquipment(pc) {
     const gearRows = Model.GEAR_SLOTS.map(def => {
       const item = Model.equipped(pc, def.slot);
@@ -535,6 +568,7 @@ const SimpleEditor = (() => {
         el("span.slot-label", def.label),
         ...(item ? itemLine(item) : [el("span.thumb-empty"), el("span.grow.muted", "Empty")]),
         el("button.btn", { type: "button", dataset: { key: "equip-" + def.slot }, onclick: choose }, item ? "Change…" : "Equip…"),
+        item ? modsButton(item) : null,
         item ? el("button.btn", { type: "button", dataset: { key: "unequip-" + def.slot }, onclick: unequip }, "Unequip") : null);
     });
 
@@ -649,6 +683,7 @@ const SimpleEditor = (() => {
         ...itemLine(item),
         notInInventory,
         quantity,
+        modsButton(item),
         el("button.icon", { type: "button", title: "Duplicate", onclick: duplicate }, "⧉"),
         el("button.icon", { type: "button", title: "Delete", onclick: remove }, "✕"));
     }));
