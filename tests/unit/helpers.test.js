@@ -70,14 +70,31 @@ describe("Picker search", () => {
 });
 
 describe("Wiki links", () => {
+  // Names with no entry in the pre-built list (js/images.js).
   it("goes straight to a page with the item's name", () => {
-    const url = wikiUrl("Medic Pack");
-    expect(url).toContain("Special:Search?go=Go&search=Medic%20Pack");
+    const url = wikiUrl("Unlisted Gadget");
+    expect(url).toContain("Special:Search?go=Go&search=Unlisted%20Gadget");
   });
 
   it("drops the tier from the page name", () => {
-    expect(wikiUrl("SR2000-Argent (T6)")).toContain("search=SR2000-Argent");
-    expect(wikiUrl("SR2000-Argent (T6)").includes("T6")).toBeFalsy();
+    expect(wikiUrl("Unlisted Gadget (T6)")).toContain("search=Unlisted%20Gadget");
+    expect(wikiUrl("Unlisted Gadget (T6)").includes("T6")).toBeFalsy();
+  });
+
+  it("uses the pre-built picture list before asking the wiki", async () => {
+    const entry = { title: "Listed Gadget", url: "https://example.org/Listed_Gadget", img: "https://example.org/listed.png" };
+    WikiImages["Listed Gadget"] = entry;
+    try {
+      expect(wikiUrl("Listed Gadget (T2)")).toBe(entry.url);
+      expect(await Wiki.lookup("Listed Gadget (T2)")).toEqual(entry);
+    } finally {
+      delete WikiImages["Listed Gadget"];
+    }
+  });
+
+  it("has pictures for common items", () => {
+    expect(Object.keys(WikiImages).length > 500).toBeTruthy();
+    expect(WikiImages["Reflex Scope"].img).toContain("fextralifeimages.com");
   });
 });
 

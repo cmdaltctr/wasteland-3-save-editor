@@ -183,9 +183,14 @@ const Wiki = (() => {
     }
   }
 
+  // Pre-built list first (js/images.js, with Fextralife pictures the browser
+  // can't look up itself), then the live Fandom lookup.
+  const listed = q => (typeof WikiImages !== "undefined" && Object.hasOwn(WikiImages, q) ? WikiImages[q] : null);
+
   // A queued lookup is skipped only once nobody waiting for it is on screen.
   function lookup(name, cancelled = () => false) {
     const q = wikiQuery(name);
+    if (listed(q)) return Promise.resolve(listed(q));
     if (q in saved) return Promise.resolve(saved[q]);
     if (mem.has(q)) {
       const known = mem.get(q);
@@ -199,7 +204,7 @@ const Wiki = (() => {
     return promise;
   }
 
-  function cached(name) { return saved[wikiQuery(name)] || null; }
+  function cached(name) { return listed(wikiQuery(name)) || saved[wikiQuery(name)] || null; }
 
   return { lookup, cached };
 })();
