@@ -229,6 +229,57 @@ describe("Equipment", () => {
   });
 });
 
+describe("Weapon and armour mods", () => {
+  beforeEach(() => { d = Fixtures.doc(); });
+  const SNIPER = "ITM_Equip_Weapon_SniperRifle_Tier6-1_SR2000Argent";
+  const sniper = () => [...d.querySelectorAll("item")].find(i => text(i, "templateName") === SNIPER);
+
+  it("reads the mods already on an item", () => {
+    expect(Model.itemMods(sniper())).toEqual(["ITM_WeaponMod_Ranged_Barrel_Tier2-3"]);
+    expect(Model.itemMods(Model.makeItem(d, SNIPER))).toEqual([]);
+  });
+
+  it("offers mods that suit the item, and none for other items", () => {
+    const gun = Model.modOptions(SNIPER);
+    expect(gun.includes("ITM_WeaponMod_Ranged_Scope_Tier1-1")).toBeTruthy();
+    expect(gun.includes("ITM_WeaponMod_Melee_Grip_Tier1-1")).toBeFalsy();
+    expect(gun.some(c => /Recipe/.test(c))).toBeFalsy();
+    const blade = Model.modOptions("ITM_Equip_Weapon_Bladed_Tier1-1_HuntingKnife");
+    expect(blade.includes("ITM_WeaponMod_Melee_Grip_Tier1-1")).toBeTruthy();
+    expect(blade.includes("ITM_WeaponMod_Ranged_Scope_Tier1-1")).toBeFalsy();
+    const helmet = Model.modOptions("ITM_Equip_Armor_Helmet_Light_Tier6-1_RangerHelmet");
+    expect(helmet.includes("ITM_ArmorMod_Helmet_Tier1-1_GlancePlates")).toBeTruthy();
+    expect(helmet.includes("ITM_ArmorMod_Chest_Tier1-1_AramidPads")).toBeFalsy();
+    expect(Model.modOptions("ITM_Consumable_Healing_MedicPack")).toEqual([]);
+  });
+
+  it("adds a mod, replacing one of the same type", () => {
+    const gun = sniper();
+    expect(Model.addMod(gun, "ITM_WeaponMod_Ranged_Scope_Tier1-1")).toBe(null);
+    expect(Model.addMod(gun, "ITM_WeaponMod_Ranged_Barrel_Tier1-1")).toBe("ITM_WeaponMod_Ranged_Barrel_Tier2-3");
+    expect(Model.itemMods(gun)).toEqual(["ITM_WeaponMod_Ranged_Barrel_Tier1-1", "ITM_WeaponMod_Ranged_Scope_Tier1-1"]);
+  });
+
+  it("creates the mods list on an item that had none", () => {
+    const helmet = Model.makeItem(d, "ITM_Equip_Armor_Helmet_Light_Tier6-1_RangerHelmet");
+    Model.addMod(helmet, "ITM_ArmorMod_Helmet_Tier1-1_GlancePlates");
+    expect(helmet.querySelector("mods > mod").textContent).toBe("ITM_ArmorMod_Helmet_Tier1-1_GlancePlates");
+  });
+
+  it("refuses mods that don't suit the item", () => {
+    expect(() => Model.addMod(sniper(), "ITM_WeaponMod_Melee_Grip_Tier1-1")).toThrow(/can't go on/);
+    expect(() => Model.addMod(sniper(), "ITM_Scrap")).toThrow(/can't go on/);
+  });
+
+  it("removes a mod, and the empty list with the last one", () => {
+    const gun = sniper();
+    expect(Model.removeMod(gun, "ITM_WeaponMod_Ranged_Scope_Tier1-1")).toBeFalsy();
+    expect(Model.removeMod(gun, "ITM_WeaponMod_Ranged_Barrel_Tier2-3")).toBeTruthy();
+    expect(Model.itemMods(gun)).toEqual([]);
+    expect(child(gun, "mods")).toBe(null);
+  });
+});
+
 describe("Vehicles", () => {
   beforeEach(() => { d = Fixtures.doc(); });
 

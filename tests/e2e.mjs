@@ -272,6 +272,18 @@ export function endToEnd({ savePath }) {
     check(/<item><templateName>ITM_Equip_Weapon_SniperRifle_Tier6-1_SR2000Argent<\/templateName><slot>0<\/slot>/.test(out.xml), "old weapon moved to inventory");
   });
 
+  test("adds and removes weapon mods", async page => {
+    await openFixture(page);
+    const mods = ".row:has(.slot-label:text('Primary weapon')) button:has-text('Mods')";
+    await page.click(mods);
+    await page.fill(".modal .picker input", "ITM_WeaponMod_Ranged_Scope_Tier1-1");
+    await page.keyboard.press("Enter");
+    await page.click(mods);
+    await page.click(".modal .row:has-text('ITM_WeaponMod_Ranged_Barrel_Tier2-3') button[title=Remove]");
+    const out = await download(page);
+    check(out.xml.includes("<mods><mod>ITM_WeaponMod_Ranged_Scope_Tier1-1</mod></mods>"), "scope added, barrel removed");
+  });
+
   test("lists changes since the last download", async page => {
     await openFixture(page);
     await page.fill("[data-focus=money] input", "1");
