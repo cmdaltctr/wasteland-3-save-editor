@@ -13,7 +13,7 @@ const SimpleEditor = (() => {
     ["world", "World & story"],
   ];
 
-  let root, selectedPc = 0, view = "squad";
+  let root, selectedPc = 0, selectedPool = "active", view = "squad";
   let invFilter = "", invCategory = "", invPage = 0, addQty = 1;
   let flagFilter = "", flagPage = 0;
   let pendingFocus = null;
@@ -181,7 +181,8 @@ const SimpleEditor = (() => {
   function openedPc(pc) {
     const id = Model.pcIdentity(pc), opened = Changes.original();
     if (!id || !opened) return null;
-    const matches = Model.pcs(opened).filter(p => Model.pcIdentity(p) === id);
+    const all = [...Model.pcs(opened), ...Model.rosterPcs(opened), ...Model.nonPartyCnpcs(opened)];
+    const matches = all.filter(p => Model.pcIdentity(p) === id);
     return matches.length === 1 ? matches[0] : null;
   }
 
@@ -226,24 +227,205 @@ const SimpleEditor = (() => {
 
   // Squad
 
-  function renderSquad() {
-    const pcs = Model.pcs(doc());
-    if (!pcs.length) return el("p.muted", "No squad members found in this save.");
-    if (selectedPc >= pcs.length) selectedPc = 0;
-    const list = el("div.pc-list", pcs.map((pc, i) => el("button", {
-      type: "button", class: i === selectedPc ? "active" : "", dataset: { key: "pc-" + i },
-      onclick: () => { selectedPc = i; render(); },
-    }, el("strong", Model.pcName(pc, i)), el("span.muted", "Level " + text(pc, "level")))));
-    return el("div.squad", list, renderPc(pcs[selectedPc], selectedPc));
+  function selectPcNode(pc) {
+    const loc = Model.pcLocation(pc);
+    const lists = { active: Model.pcs(doc()), roster: Model.rosterPcs(doc()), cnpc: Model.nonPartyCnpcs(doc()) };
+    const idx = (lists[loc] || []).indexOf(pc);
+    if (idx < 0) return;
+    selectedPool = loc;
+    selectedPc = idx;
+    render();
   }
 
-  function renderPc(pc, i) {
+  function movePcToSquad(pc) {
+    const name = Model.pcName(pc);
+    try {
+      const { count } = Model.addToSquad(doc(), pc);
+      selectedPool = "active";
+      selectedPc = count - 1;
+      done(`Added ${name} to active squad (${count} active)`);
+    } catch (e) { banner(e.message); }
+  }
+
+  function movePcToReserve(pc) {
+    const name = Model.pcName(pc);
+    try {
+      const { destination } = Model.moveToReserve(doc(), pc);
+      const pool = destination === "nonPartyCnpcs" ? "cnpc" : "roster";
+      const list = pool === "cnpc" ? Model.nonPartyCnpcs(doc()) : Model.rosterPcs(doc());
+      selectedPool = pool;
+      selectedPc = Math.max(0, list.indexOf(pc));
+      done(`Moved ${name} to Ranger HQ`);
+    } catch (e) { banner(e.message); }
+  }
+
+  function renderCompanionsCard(roster, activeCount, selected) {
+    const id = "companions-tracker";
+    const open = !openDetails.has(id + ":closed");
+    const countText = `${roster.metCount} of ${roster.total} met · ${roster.activeCount} in squad · ${roster.hqCount} at HQ`;
+    const stateLabel = e => {
+      if (e.state === "active") return "In squad";
+      if (e.state === "hq") return "At Ranger HQ";
+      if (e.state === "left") return "Left party";
+      if (e.state === "dead") return "Dead";
+      if (e.state === "arrested") return "Arrested";
+      if (e.state === "met") return "Met · recruit in game";
+      return "Not met yet";
+    };
+
+    const cards = roster.entries.map(e => {
+      const isSelected = e.pc && e.pc === selected;
+      const locked = !e.canMove;
+      const cls = "comp-card state-" + e.state + (isSelected ? " selected" : "") + (locked ? " locked" : "");
+      const body = el("div.comp-info",
+        el("strong", e.name),
+        el("span.comp-status", stateLabel(e)),
+        e.state === "unmet" ? el("span.comp-where", e.where) : null);
+
+      let action = null;
+      if (e.state === "active") {
+        action = el("button.btn.small", {
+          type: "button", disabled: activeCount <= 1,
+          title: activeCount <= 1 ? "Keep at least one active member" : `Move ${e.name} to Ranger HQ`,
+          onclick: ev => { ev.stopPropagation(); movePcToReserve(e.pc); },
+        }, "→ HQ");
+      } else if (e.state === "hq" || e.state === "left") {
+        action = el("button.btn.small.primary", {
+          type: "button",
+          title: e.state === "left" ? `Re-add ${e.name} to active squad and clear leave flags` : `Add ${e.name} to active squad`,
+          onclick: ev => { ev.stopPropagation(); movePcToSquad(e.pc); },
+        }, e.state === "left" ? "Re-add" : "+ Squad");
+      }
+
+      const cardEl = el("div." + cls.replace(/ /g, "."), {
+        dataset: { companion: e.id, state: e.state },
+        tabIndex: e.pc ? 0 : undefined,
+        role: e.pc ? "button" : undefined,
+        title: locked ? `${e.name} isn't recruited in this save yet (${e.where})` : `Edit ${e.name}`,
+        onclick: e.pc ? () => selectPcNode(e.pc) : undefined,
+        onkeydown: e.pc ? ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectPcNode(e.pc); } } : undefined,
+      },
+      portraitEl(e.portrait, e.name, { size: "md", muted: locked }),
+      body,
+      action);
+      return cardEl;
+    });
+
+    const box = el("details.card.companions-card", { open },
+      el("summary", el("h3", "Unique companions"), el("span.count", " " + countText)),
+      el("div.companion-grid", cards),
+      el("p.hint", "Only companions already in your save (active or waiting at Ranger HQ) can be moved. Unmet or unrecruited companions stay greyed out so the save won't bug or crash."));
+    box.addEventListener("toggle", () => (box.open ? openDetails.delete(id + ":closed") : openDetails.add(id + ":closed")));
+    return box;
+  }
+
+  function renderSquad() {
+    const d = doc();
+    const active = Model.pcs(d);
+    const roster = Model.rosterPcs(d);
+    const cnpcs = Model.nonPartyCnpcs(d);
+    const compRoster = Model.companionRoster(d);
+    const pools = { active, roster, cnpc: cnpcs };
+
+    if (!pools[selectedPool] || selectedPc >= pools[selectedPool].length) {
+      if (active.length) { selectedPool = "active"; selectedPc = 0; }
+      else if (roster.length) { selectedPool = "roster"; selectedPc = 0; }
+      else if (cnpcs.length) { selectedPool = "cnpc"; selectedPc = 0; }
+      else { selectedPool = "active"; selectedPc = 0; }
+    }
+    const currentList = pools[selectedPool] || [];
+    const current = currentList[selectedPc] || null;
+    const compStateByPc = new Map(compRoster.entries.filter(e => e.pc).map(e => [e.pc, e.state]));
+
+    const overCap = active.length > Model.GAME_PARTY_CAP
+      ? caution(`Active squad has ${active.length} members (normal cap is ${Model.GAME_PARTY_CAP}).`,
+        "Avoid opening Manage Squad in game (it forces you down to 6), and move extra members back to Ranger HQ before Steeltown DLC cutscenes if one stalls.")
+      : null;
+
+    const list = el("div.pc-list", active.map((pc, i) => el("button", {
+      type: "button", class: selectedPool === "active" && i === selectedPc ? "active" : "", dataset: { key: "pc-" + i },
+      onclick: () => { selectedPool = "active"; selectedPc = i; render(); },
+    },
+    portraitEl(Model.pcPortrait(pc), Model.pcName(pc, i), { size: "sm" }),
+    el("span.pc-meta",
+      el("strong", Model.pcName(pc, i)),
+      el("span.muted.pc-level", "Level " + text(pc, "level"))))));
+
+    const reserveItems = [
+      ...roster.map((pc, i) => ({ pc, pool: "roster", i, kind: "Ranger" })),
+      ...cnpcs.map((pc, i) => ({ pc, pool: "cnpc", i, kind: compStateByPc.get(pc) === "left" ? "Left party" : "Companion" })),
+    ];
+    const reserveSection = el("div.reserve-section",
+      el("div.side-head", el("span.label", `At Ranger HQ (${reserveItems.length})`)),
+      reserveItems.length
+        ? el("div.reserve-list", reserveItems.map(item => {
+            const name = Model.pcName(item.pc, item.i);
+            const isSel = selectedPool === item.pool && selectedPc === item.i;
+            const left = item.kind === "Left party";
+            return el("div.reserve-row" + (isSel ? ".active" : ""), { dataset: { key: `res-${item.pool}-${item.i}` } },
+              el("button.reserve-pick", {
+                type: "button",
+                onclick: () => { selectedPool = item.pool; selectedPc = item.i; render(); },
+              },
+              portraitEl(Model.pcPortrait(item.pc), name, { size: "sm" }),
+              el("span.pc-meta",
+                el("strong", name),
+                el("span.muted.pc-level", `Level ${text(item.pc, "level")} · ${item.kind}`))),
+              el("button.btn.small", {
+                type: "button",
+                title: left ? `Re-add ${name} to active squad` : `Add ${name} to active squad`,
+                onclick: () => movePcToSquad(item.pc),
+              }, left ? "Re-add" : "+ Squad"));
+          }))
+        : el("p.hint", "No Rangers or companions waiting at Ranger HQ."));
+
+    const side = el("div.squad-side",
+      el("div.side-head",
+        el("span.label", `Active squad (${active.length} / ${Model.GAME_PARTY_CAP})`),
+        active.length > Model.GAME_PARTY_CAP ? el("span.pill.warn", "Over cap") : null),
+      list,
+      el("button.btn.small.import-new", { type: "button", onclick: () => importNewMember() }, "+ Import member…"),
+      reserveSection);
+
+    return el("div.squad-wrap",
+      overCap,
+      renderCompanionsCard(compRoster, active.length, current),
+      current
+        ? el("div.squad", side, renderPc(current, selectedPc, selectedPool, active.length, compStateByPc.get(current)))
+        : el("p.muted", "No squad members found in this save."));
+  }
+
+  function renderPc(pc, i, pool, activeCount, compState) {
     const name = Model.pcName(pc, i);
+    const portrait = Model.pcPortrait(pc);
+    const comp = Model.companionInfo(pc);
+    const inSquad = pool === "active";
+    const statusText = inSquad ? "Active squad" : compState === "left" ? "Left party" : "At Ranger HQ";
+    const statusCls = inSquad ? "pill ok" : compState === "left" ? "pill warn" : "pill";
+
+    const moveBtn = inSquad
+      ? el("button.btn", {
+          type: "button", disabled: activeCount <= 1,
+          title: activeCount <= 1 ? "Keep at least one active squad member" : `Move ${name} to Ranger HQ`,
+          onclick: () => movePcToReserve(pc),
+        }, "Move to HQ")
+      : el("button.btn.primary", {
+          type: "button",
+          onclick: () => movePcToSquad(pc),
+        }, compState === "left" ? "Re-add to squad" : "Add to squad");
+
     const head = el("div.pc-head",
-      el("h2", name),
+      portraitEl(portrait, name, { size: "lg" }),
+      el("div.pc-title",
+        el("div.pc-name-row",
+          el("h2", name),
+          el("span." + statusCls.replace(/ /g, "."), statusText),
+          comp && portrait && portrait.url ? el("a.wiki", { href: portrait.url, target: "_blank", rel: "noopener" }, "Wiki ↗") : null),
+        el("span.muted", comp ? `Story companion · ${comp.where}` : (text(pc, "portraitName") ? `Ranger · portrait ${text(pc, "portraitName")}` : "Ranger"))),
       el("div.pc-actions",
+        moveBtn,
         el("button.btn", { type: "button", onclick: () => exportPc(pc) }, "Export character"),
-        el("button.btn", { type: "button", onclick: () => importOver(pc, name) }, "Replace with imported…")));
+        inSquad ? el("button.btn", { type: "button", onclick: () => importOver(pc, name) }, "Replace with imported…") : null));
 
     return el("div.pc-detail",
       head, renderBasics(pc), renderAttributes(pc, name), renderSkills(pc), renderPerks(pc),
@@ -270,8 +452,8 @@ const SimpleEditor = (() => {
       el("div.grid",
         numField("Level", pc, "level", { min: 1, after: level => {
           warning.refresh();
-          const listed = root.querySelector(".pc-list .active .muted");
-          if (listed) listed.textContent = "Level " + level;
+          const listed = root.querySelector(".squad-side .active .pc-level");
+          if (listed) listed.textContent = listed.textContent.replace(/^Level \d+/, "Level " + level);
         } }),
         numField("XP", pc, "xp", { min: 0 }),
         numField("Hit points", pc, "hitpoints", { min: 1 }),
@@ -318,6 +500,32 @@ const SimpleEditor = (() => {
         check.warnings.map(w => el("p.notice.warn-box", w)),
         el("p.hint", "Export the current character first if you might want them back. You can also undo afterwards.")),
       [{ label: "Replace", primary: true, onClick: replace }, { label: "Cancel", onClick: () => {} }]);
+    };
+    input.click();
+  }
+
+  function importNewMember() {
+    const input = el("input", { type: "file", accept: ".json,application/json" });
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      const json = await file.text();
+      let check;
+      try { check = Model.checkImport(doc(), json, null); } catch (e) { banner(e.message); return; }
+
+      const add = () => {
+        try {
+          const { count } = Model.importAsNewMember(doc(), json);
+          selectedPool = "active";
+          selectedPc = count - 1;
+          done(`Added ${check.name} to active squad (${count} active)`);
+        } catch (e) { banner(e.message); }
+      };
+      modal(`Add ${check.name} to squad?`, el("div",
+        el("p", `${check.name} will be added to your active squad at your lead Ranger's position.`),
+        check.warnings.map(w => el("p.notice.warn-box", w)),
+        el("p.hint", "You can move them to Ranger HQ or undo afterwards.")),
+      [{ label: "Add to squad", primary: true, onClick: add }, { label: "Cancel", onClick: () => {} }]);
     };
     input.click();
   }
@@ -968,6 +1176,8 @@ const SimpleEditor = (() => {
 
   function goto(target) {
     if (target.view) view = target.view;
+    if (target.pool !== undefined) selectedPool = target.pool;
+    else if (target.pc !== undefined) selectedPool = "active";
     if (target.pc !== undefined) selectedPc = target.pc;
     if (target.flag !== undefined) { flagFilter = target.flag; flagPage = 0; }
     if (target.inventoryFilter !== undefined) { invFilter = target.inventoryFilter; invCategory = ""; invPage = 0; }
@@ -978,6 +1188,7 @@ const SimpleEditor = (() => {
 
   function reset() {
     selectedPc = 0;
+    selectedPool = "active";
     view = "squad";
     invFilter = ""; invCategory = ""; invPage = 0;
     flagFilter = ""; flagPage = 0;

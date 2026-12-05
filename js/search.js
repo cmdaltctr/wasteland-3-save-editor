@@ -14,9 +14,15 @@ const QuickSearch = (() => {
     Model.pcs(doc).forEach((pc, i) => {
       const name = Model.pcName(pc, i);
       out.push(
-        jumpTo(name, "Squad member", { view: "squad", pc: i }, "character ranger"),
-        jumpTo(`${name}: unspent skill points`, "Squad", { view: "squad", pc: i, focus: "skillpoints" }),
-        jumpTo(`${name}: unspent attribute points`, "Squad", { view: "squad", pc: i, focus: "attrpoints" }));
+        jumpTo(name, "Squad member", { view: "squad", pool: "active", pc: i }, "character ranger"),
+        jumpTo(`${name}: unspent skill points`, "Squad", { view: "squad", pool: "active", pc: i, focus: "skillpoints" }),
+        jumpTo(`${name}: unspent attribute points`, "Squad", { view: "squad", pool: "active", pc: i, focus: "attrpoints" }));
+    });
+    Model.rosterPcs(doc).forEach((pc, i) => {
+      out.push(jumpTo(Model.pcName(pc, i), "At Ranger HQ (Ranger)", { view: "squad", pool: "roster", pc: i }, "reserve hq roster"));
+    });
+    Model.nonPartyCnpcs(doc).forEach((pc, i) => {
+      out.push(jumpTo(Model.pcName(pc, i), "At Ranger HQ (Companion)", { view: "squad", pool: "cnpc", pc: i }, "reserve hq companion"));
     });
     out.push(
       jumpTo("Shared inventory", "Inventory", { view: "inventory" }, "items stash"),

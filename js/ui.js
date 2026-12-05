@@ -236,6 +236,26 @@ function wikiThumb(name) {
   return t;
 }
 
+function initialsFor(name) {
+  const parts = String(name || "?").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function portraitEl(portrait, name, opts = {}) {
+  const cls = "portrait" + (opts.size ? " " + opts.size : "") + (opts.muted ? " locked" : "");
+  const fallback = el("span.portrait-fallback", { "aria-hidden": "true" }, initialsFor(name));
+  const wrap = el("span." + cls.replace(/ /g, "."), fallback);
+  if (portrait && portrait.img) {
+    const img = el("img", { src: portrait.img, alt: opts.alt ?? "", referrerPolicy: "no-referrer", loading: "lazy", decoding: "async" });
+    img.onload = () => fallback.remove();
+    img.onerror = () => img.remove();
+    wrap.append(img);
+  }
+  return wrap;
+}
+
 let openPreview = null;
 function closePreview() { if (openPreview) { openPreview.remove(); openPreview = null; } }
 addEventListener("keydown", e => { if (e.key === "Escape") closePreview(); });

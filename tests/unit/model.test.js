@@ -547,3 +547,126 @@ describe("Stacks", () => {
     expect(Model.clampInt(-Infinity, 0)).toBe("0");
   });
 });
+
+describe("Party roster, portraits and unique companions", () => {
+  const makeRanger = (name, portrait, level = 10) =>
+    `<pc><displayName>${name}</displayName><isCustomDisplayName>True</isCustomDisplayName><clientUniqueUGCKey>${uuid()}</clientUniqueUGCKey>` +
+    `<portraitName>${portrait}</portraitName><level>${level}</level><xp>1000</xp><hitpoints>100</hitpoints><companionId>-1</companionId>` +
+    `<coordination>4</coordination><luck>4</luck><awareness>4</awareness><strength>4</strength><speed>4</speed><intelligence>4</intelligence><charisma>4</charisma>` +
+    `<availableAttributePoints>0</availableAttributePoints><availableSkillPoints>0</availableSkillPoints>` +
+    `<equipment></equipment><skills></skills><abilities></abilities><position><x>99</x><y>99</y><z>99</z></position><rotation>180</rotation>` +
+    `<perks><perk><perkname>BCK_Bookworm</perkname></perk></perks><perkPoints>0</perkPoints><statusEffects></statusEffects></pc>`;
+
+  const makeComp = (cid, bck, level = 12) =>
+    `<pc><level>${level}</level><xp>2000</xp><hitpoints>120</hitpoints><companionId>${cid}</companionId>` +
+    `<coordination>5</coordination><luck>4</luck><awareness>5</awareness><strength>4</strength><speed>4</speed><intelligence>4</intelligence><charisma>4</charisma>` +
+    `<availableAttributePoints>0</availableAttributePoints><availableSkillPoints>0</availableSkillPoints>` +
+    `<equipment></equipment><skills></skills><abilities></abilities><position><x>88</x><y>88</y><z>88</z></position><rotation>90</rotation>` +
+    `<perks><perk><perkname>${bck}</perkname></perk></perks><perkPoints>0</perkPoints><statusEffects></statusEffects></pc>`;
+
+  const rosterSave = () => Fixtures.doc(
+    `<save><version>0.91</version><pcs>${makeRanger("Alpha", "M_28", 15)}${makeComp(7, "BCK_LuciaWesson", 14)}</pcs>` +
+    `<rosterpcs>${makeRanger("Wolf", "F_04", 13)}</rosterpcs>` +
+    `<nonPartyCnpcs>${makeComp(6, "BCK_MarshalKwon", 14)}${makeComp(4, "BCK_Psychopath", 18)}</nonPartyCnpcs>` +
+    `<hostInventory></hostInventory><globals>` +
+      `<global><k>G_CompanionStatus_Lucia</k><v>1</v></global>` +
+      `<global><k>G_CompanionStatus_Kwon</k><v>3</v></global>` +
+      `<global><k>G_Kwon_LeavePartySequenceTriggered</k><v>1</v></global>` +
+      `<global><k>G_Kwon_AttackWarnings_CoSpr</k><v>3</v></global>` +
+      `<global><k>G_CompanionStatus_Victory</k><v>2</v></global>` +
+      `<global><k>a1001_Scotchmo_InColorado</k><v>2</v></global>` +
+      `<global><k>m2001_FirstDriver_Dead</k><v>1</v></global>` +
+    `</globals></save>`
+  );
+
+  it("names Victory Buchanan by companionId rather than background", () => {
+    const doc = rosterSave();
+    const vic = Model.nonPartyCnpcs(doc)[1];
+    expect(Model.pcName(vic)).toBe("Victory Buchanan");
+  });
+
+  it("resolves portraits for companions, custom Rangers and duo starters", () => {
+    const doc = rosterSave();
+    expect(Model.pcPortrait(Model.pcs(doc)[0]).img).toContain("M_28.png");
+    expect(Model.pcPortrait(Model.pcs(doc)[1]).img).toContain("WL3_Lucia_Wesson.png");
+    expect(Model.pcPortrait(Model.rosterPcs(doc)[0]).img).toContain("F_04.png");
+    const yuri = Fixtures.doc(`<save><pcs><pc><displayName>Yuri</displayName><companionId>-1</companionId><perks><perk><perkname>BCK_Yuri</perkname></perk></perks></pc></pcs></save>`);
+    expect(Model.pcPortrait(Model.pcs(yuri)[0]).img).toContain("Yuri.png");
+  });
+
+  it("summarises met, active, HQ, left, dead and unmet unique companions", () => {
+    const doc = rosterSave();
+    const r = Model.companionRoster(doc);
+    expect(r.total).toBe(8);
+    expect(r.metCount).toBe(5);
+    expect(r.activeCount).toBe(1);
+    expect(r.hqCount).toBe(2);
+    const byId = Object.fromEntries(r.entries.map(e => [e.id, e]));
+    expect(byId["7"].state).toBe("active");
+    expect(byId["4"].state).toBe("hq");
+    expect(byId["6"].state).toBe("left");
+    expect(byId["10"].state).toBe("met");
+    expect(byId["10"].canMove).toBeFalsy();
+    expect(byId["12"].state).toBe("dead");
+    expect(byId["12"].canMove).toBeFalsy();
+    expect(byId["5"].state).toBe("unmet");
+    expect(byId["5"].canMove).toBeFalsy();
+  });
+
+  it("moves a reserve Ranger into active squad and copies the lead position", () => {
+    const doc = rosterSave();
+    const lead = Model.pcs(doc)[0];
+    setText(child(lead, "position"), "x", "12.5");
+    const wolf = Model.rosterPcs(doc)[0];
+    const res = Model.addToSquad(doc, wolf);
+    expect(res.count).toBe(3);
+    expect(res.overCap).toBeFalsy();
+    expect(Model.pcs(doc).includes(wolf)).toBeTruthy();
+    expect(Model.rosterPcs(doc).length).toBe(0);
+    expect(text(child(wolf, "position"), "x")).toBe("12.5");
+  });
+
+  it("re-adds a companion who left, updates status to 1 and clears leave/warning flags", () => {
+    const doc = rosterSave();
+    const kwon = Model.nonPartyCnpcs(doc)[0];
+    Model.addToSquad(doc, kwon);
+    expect(Model.pcs(doc).includes(kwon)).toBeTruthy();
+    expect(Model.getGlobal(doc, "G_CompanionStatus_Kwon")).toBe("1");
+    expect(Model.getGlobal(doc, "G_Kwon_LeavePartySequenceTriggered")).toBe(undefined);
+    expect(Model.getGlobal(doc, "G_Kwon_AttackWarnings_CoSpr")).toBe(undefined);
+  });
+
+  it("moves Rangers to rosterpcs and companions to nonPartyCnpcs with status 2", () => {
+    const doc = rosterSave();
+    const alpha = Model.pcs(doc)[0];
+    const lucia = Model.pcs(doc)[1];
+    const r1 = Model.moveToReserve(doc, lucia);
+    expect(r1.destination).toBe("nonPartyCnpcs");
+    expect(Model.getGlobal(doc, "G_CompanionStatus_Lucia")).toBe("2");
+    expect(Model.nonPartyCnpcs(doc).includes(lucia)).toBeTruthy();
+    // Can't remove the last remaining active member.
+    expect(() => Model.moveToReserve(doc, alpha)).toThrow(/at least one active/);
+    Model.addToSquad(doc, Model.rosterPcs(doc)[0]);
+    const r2 = Model.moveToReserve(doc, alpha);
+    expect(r2.destination).toBe("rosterpcs");
+    expect(Model.rosterPcs(doc).includes(alpha)).toBeTruthy();
+  });
+
+  it("allows going over the 6-member cap and reports overCap", () => {
+    const six = Array.from({ length: 6 }, (_, i) => makeRanger("R" + (i + 1), "M_0" + (i + 1))).join("");
+    const doc = Fixtures.doc(`<save><version>0.91</version><pcs>${six}</pcs><rosterpcs>${makeRanger("Seventh", "F_07")}</rosterpcs><hostInventory></hostInventory><globals></globals></save>`);
+    const res = Model.addToSquad(doc, Model.rosterPcs(doc)[0]);
+    expect(res.count).toBe(7);
+    expect(res.overCap).toBeTruthy();
+  });
+
+  it("imports an exported character as a new squad member and rejects duplicate companions", () => {
+    const doc = rosterSave();
+    const rangerJson = Model.exportCharacter(Model.pcs(doc)[0]);
+    const { pc, count } = Model.importAsNewMember(doc, rangerJson);
+    expect(count).toBe(3);
+    expect(Model.pcs(doc)[2]).toBe(pc);
+    const compJson = Model.exportCharacter(Model.nonPartyCnpcs(doc)[0]);
+    expect(() => Model.importAsNewMember(doc, compJson)).toThrow(/already in this save/);
+  });
+});

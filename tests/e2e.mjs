@@ -519,6 +519,55 @@ export function endToEnd({ savePath }) {
     equal(await page.evaluate(() => text(App.save.doc.documentElement, "money")), "5657", "money not copied");
   });
 
+  test("shows unique companions met vs greyed unmet, and moves reserve characters past 6", async page => {
+    const xml = await page.evaluate(() => {
+      const ranger = (n, p) =>
+        `<pc><displayName>${n}</displayName><isCustomDisplayName>True</isCustomDisplayName><clientUniqueUGCKey>${uuid()}</clientUniqueUGCKey>` +
+        `<portraitName>${p}</portraitName><level>10</level><xp>1000</xp><hitpoints>100</hitpoints><companionId>-1</companionId>` +
+        `<coordination>4</coordination><luck>4</luck><awareness>4</awareness><strength>4</strength><speed>4</speed><intelligence>4</intelligence><charisma>4</charisma>` +
+        `<availableAttributePoints>0</availableAttributePoints><availableSkillPoints>0</availableSkillPoints>` +
+        `<equipment></equipment><skills></skills><abilities></abilities><position><x>1</x><y>2</y><z>3</z></position><rotation>10</rotation>` +
+        `<perks><perk><perkname>BCK_Bookworm</perkname></perk></perks><perkPoints>0</perkPoints><statusEffects></statusEffects></pc>`;
+      const comp = (cid, bck) =>
+        `<pc><level>10</level><xp>1000</xp><hitpoints>100</hitpoints><companionId>${cid}</companionId>` +
+        `<coordination>4</coordination><luck>4</luck><awareness>4</awareness><strength>4</strength><speed>4</speed><intelligence>4</intelligence><charisma>4</charisma>` +
+        `<availableAttributePoints>0</availableAttributePoints><availableSkillPoints>0</availableSkillPoints>` +
+        `<equipment></equipment><skills></skills><abilities></abilities><position><x>5</x><y>6</y><z>7</z></position><rotation>20</rotation>` +
+        `<perks><perk><perkname>${bck}</perkname></perk></perks><perkPoints>0</perkPoints><statusEffects></statusEffects></pc>`;
+      const active = [ranger("R1", "M_01"), ranger("R2", "F_01"), ranger("R3", "M_02"), ranger("R4", "F_02"), ranger("R5", "M_03"), comp(6, "BCK_MarshalKwon")].join("");
+      return `<save><version>0.91</version><currentScene>ar_a1001_RangerHQ</currentScene><saveTime>20241208T17:40:01+0</saveTime><difficulty>3</difficulty><money>500</money>` +
+        `<pcs>${active}</pcs><rosterpcs>${ranger("Wolf", "F_04")}</rosterpcs><nonPartyCnpcs>${comp(7, "BCK_LuciaWesson")}</nonPartyCnpcs>` +
+        `<hostInventory></hostInventory><globals>` +
+          `<global><k>G_CompanionStatus_Kwon</k><v>1</v></global>` +
+          `<global><k>G_CompanionStatus_Lucia</k><v>2</v></global>` +
+          `<global><k>m2001_FirstDriverIntro_ConversationOver</k><v>1</v></global>` +
+        `</globals></save>`;
+    });
+    await openFixture(page, xml);
+    const trackerText = await page.textContent(".companions-card summary");
+    check(trackerText.includes("3 of 8 met"), "shows 3 of 8 met");
+    check(trackerText.includes("1 in squad"), "shows 1 in squad");
+    check(trackerText.includes("1 at HQ"), "shows 1 at HQ");
+    // Unmet companion (Cordite id 5) is greyed/locked and has no action button.
+    check(await page.locator(".comp-card[data-companion='5'].locked").count() === 1, "unmet companion greyed out");
+    check(await page.locator(".comp-card[data-companion='5'] button").count() === 0, "no add button on unmet companion");
+    // Met-not-recruited companion (Jodie id 12) is also locked.
+    check(await page.locator(".comp-card[data-companion='12'][data-state='met'].locked").count() === 1, "met unrecruited companion locked");
+    // Add Lucia (at HQ) to active squad -> 7 members, caution banner appears.
+    await page.click(".comp-card[data-companion='7'] button:has-text('+ Squad')");
+    equal(await page.locator(".pc-list button").count(), 7, "7 active squad members");
+    check(/7 members/.test(await page.textContent(".squad-wrap > .caution")), "over-cap caution shown");
+    equal(await page.evaluate(() => Model.getGlobal(App.save.doc, "G_CompanionStatus_Lucia")), "1", "Lucia status set to 1");
+    // Add reserve Ranger Wolf -> 8 members, then move Lucia back to HQ.
+    await page.click(".reserve-row button:has-text('+ Squad')");
+    equal(await page.locator(".pc-list button").count(), 8, "8 active squad members");
+    await page.click(".comp-card[data-companion='7'] button:has-text('→ HQ')");
+    equal(await page.locator(".pc-list button").count(), 7, "7 active squad members after moving Lucia to HQ");
+    equal(await page.evaluate(() => Model.getGlobal(App.save.doc, "G_CompanionStatus_Lucia")), "2", "Lucia status set back to 2");
+    const out = await download(page);
+    check(out.xml.includes("<displayName>Wolf</displayName>"), "Wolf saved in XML");
+  });
+
   if (savePath) {
     test(`edits ${savePath} without touching anything else`, async page => {
       const bytes = fs.readFileSync(savePath);

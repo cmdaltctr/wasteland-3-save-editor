@@ -148,20 +148,195 @@ const Model = (() => {
     return "Other";
   }
 
-  // Squad
+  // Squad & companions
   const ATTRIBUTES = ["coordination", "luck", "awareness", "strength", "speed", "intelligence", "charisma"];
   const SKILLS = {}; // id -> name
   for (const [name, id] of Object.entries(metaData.Skills)) SKILLS[id] = name;
   const COMBAT_SHOOTING = "570";
+  const GAME_PARTY_CAP = 6;
+
+  // All 8 unique story companions in Wasteland 3.
+  // Status globals: 1 = active squad (<pcs>), 2 = at Ranger HQ (<nonPartyCnpcs>),
+  // 3 = left the party (still kept in <nonPartyCnpcs>).
+  const COMPANIONS = [
+    { id: "6",  name: "Marshal Kwon",     wiki: "Darius Kwon",      bck: "BCK_MarshalKwon",     statusKey: "G_CompanionStatus_Kwon",     where: "Ranger HQ",
+      leaveKeys: ["G_Kwon_LeavePartySequenceTriggered"], warningPrefixes: ["G_Kwon_AttackWarnings_"],
+      metPatterns: [/^a1001_MarshalKwon_/i, /^G_Kwon_/i] },
+    { id: "7",  name: "Lucia Wesson",     wiki: "Lucia Wesson",     bck: "BCK_LuciaWesson",     statusKey: "G_CompanionStatus_Lucia",    where: "Downtown Colorado Springs",
+      leaveKeys: ["G_Lucia_LeavePartySequenceTriggered"], warningPrefixes: ["G_Lucia_AttackWarnings_"],
+      metPatterns: [/^a2001_luciawessongunslinger_/i, /^a2001_Gunslinger_/i, /^a3001_Lucia/i, /^a5001_Lucia_/i, /^G_Lucia_/i] },
+    { id: "12", name: "Jodie Bell",       wiki: "Jodie Bell",       bck: "BCK_JodieBell",       statusKey: "G_CompanionStatus_Jodie",    where: "Ambush Site / Ranger HQ",
+      deadKeys: ["m2001_FirstDriver_Dead"],
+      metPatterns: [/^m2001_FirstDriver/i, /^a1001_Jodie/i, /^G_Jodie_/i] },
+    { id: "10", name: "Scotchmo",         wiki: "Scotchmo",         bck: "BCK_Scotchmo",        statusKey: "G_CompanionStatus_Scotchmo", where: "Ranger HQ Mess Hall",
+      metPatterns: [/^a1001_Scotchmo_/i, /^G_Scotchmo_/i] },
+    { id: "5",  name: "Ironclad Cordite", wiki: "Ironclad Cordite", bck: "BCK_IroncladCordite", statusKey: "G_CompanionStatus_Cordite",  where: "Old Survivalist Bunker",
+      deadKeys: ["a5201_Cordite_Dead"],
+      metPatterns: [/^a5201_Cordite/i, /^a5201_FreedCordite$/i, /^a5201_EnteredCorditeRoom$/i, /^G_Cordite_/i] },
+    { id: "14", name: "Fishlips",         wiki: "Fishlips",         bck: "BCK_Fishlips",        statusKey: "G_CompanionStatus_Fishlips", where: "Union Station",
+      deadKeys: ["b1001_Fishlips_Dead"],
+      metPatterns: [/^b1001_HardheadsMetFishlips$/i, /^b1201_Fishlips_/i, /^G_Fishlips_/i] },
+    { id: "4",  name: "Victory Buchanan", wiki: "Victory Buchanan", bck: "BCK_Psychopath",      statusKey: "G_CompanionStatus_Victory",  where: "Aspen (Little Hell)",
+      deadKeys: ["c2101_Psychopath_Dead"], arrestedKeys: ["c2101_Psychopath_Arrested"],
+      metPatterns: [/^c2101_Psychopath_/i, /^a1001_ThePsychopath_State$/i, /^G_Victory_/i] },
+    { id: "9",  name: "Pizepi Joren",     wiki: "Pizepi Joren",     bck: "BCK_PizepiJoren",     statusKey: "G_CompanionStatus_Pizepi",   where: "Aspen (Little Hell)",
+      warningPrefixes: ["G_Pizepi_AttackWarnings_"],
+      metPatterns: [/^c2101_TheGift_Pizepi/i, /^G_Pizepi_/i] },
+  ];
+  const COMPANION_BY_ID = new Map(COMPANIONS.map(c => [c.id, c]));
 
   function pcs(doc) { return children(child(rootOf(doc), "pcs"), "pc"); }
+  function rosterPcs(doc) { return children(child(rootOf(doc), "rosterpcs"), "pc"); }
+  function nonPartyCnpcs(doc) { return children(child(rootOf(doc), "nonPartyCnpcs"), "pc"); }
+  function allReservePcs(doc) {
+    return [
+      ...rosterPcs(doc).map(pc => ({ pc, source: "roster" })),
+      ...nonPartyCnpcs(doc).map(pc => ({ pc, source: "cnpc" })),
+    ];
+  }
+  function isCompanion(pc) {
+    const cid = text(pc, "companionId");
+    return cid !== "" && cid !== "-1";
+  }
+  function companionInfo(pc) {
+    const cid = text(pc, "companionId");
+    return COMPANION_BY_ID.get(cid) || null;
+  }
+  function pcLocation(pc) {
+    const p = pc && pc.parentNode ? pc.parentNode.nodeName : "";
+    if (p === "pcs") return "active";
+    if (p === "rosterpcs") return "roster";
+    if (p === "nonPartyCnpcs") return "cnpc";
+    return "";
+  }
   function pcName(pc, i) {
     const custom = text(pc, "displayName");
     if (custom) return custom;
+    const comp = companionInfo(pc);
+    if (comp) return comp.name;
     const bck = children(child(pc, "perks"), "perk").map(p => text(p, "perkname")).find(n => n.startsWith("BCK_"));
     // Companions are named after their background code (BCK_LuciaWesson).
-    if (bck && text(pc, "companionId") !== "-1") return prettyCode(bck);
-    return "Ranger " + ((i === undefined ? pcs(pc.ownerDocument).indexOf(pc) : i) + 1);
+    if (bck && isCompanion(pc)) return prettyCode(bck);
+    const list = pc && pc.parentNode ? children(pc.parentNode, "pc") : pcs(pc.ownerDocument);
+    return "Ranger " + ((i === undefined ? list.indexOf(pc) : i) + 1);
+  }
+  function companionPortrait(comp) {
+    if (!comp || typeof WikiPortraits === "undefined") return null;
+    return WikiPortraits.companions[comp.id] || null;
+  }
+  function pcPortrait(pc) {
+    if (typeof WikiPortraits === "undefined") return null;
+    const comp = companionInfo(pc);
+    if (comp) return companionPortrait(comp);
+    const name = text(pc, "portraitName");
+    if (name) {
+      const hit = WikiPortraits.byName[name] || WikiPortraits.byName[name.replace(/-/g, "_")];
+      if (hit) return { title: pcName(pc), img: hit, url: null };
+    }
+    const bck = children(child(pc, "perks"), "perk").map(p => text(p, "perkname")).find(n => n.startsWith("BCK_"));
+    if (bck) {
+      const key = bck.slice(4);
+      const hit = WikiPortraits.byName[key] || WikiPortraits.byName[key.replace(/-/g, "_")];
+      if (hit) return { title: pcName(pc), img: hit, url: null };
+    }
+    return null;
+  }
+
+  // Summarises all 8 story companions from <pcs>, <nonPartyCnpcs>, and <globals>.
+  // Only companions with an actual <pc> in the save can be moved in or out of
+  // the active squad; unmet or unrecruited ones stay locked so the save stays safe.
+  function companionRoster(doc) {
+    const activeById = new Map();
+    for (const pc of pcs(doc)) if (isCompanion(pc)) activeById.set(text(pc, "companionId"), pc);
+    const reserveById = new Map();
+    for (const pc of nonPartyCnpcs(doc)) if (isCompanion(pc)) reserveById.set(text(pc, "companionId"), pc);
+    const globals = listGlobals(doc);
+    const globalMap = new Map(globals.map(g => [g.k, g.v]));
+    const isTruthyFlag = k => { const v = globalMap.get(k); return v !== undefined && v !== "" && v !== "0"; };
+
+    const entries = COMPANIONS.map(comp => {
+      const activePc = activeById.get(comp.id) || null;
+      const reservePc = reserveById.get(comp.id) || null;
+      const statusVal = globalMap.get(comp.statusKey);
+      const portrait = companionPortrait(comp);
+
+      if (activePc) return { ...comp, state: "active", pc: activePc, portrait, canMove: true };
+      if (reservePc) {
+        const left = statusVal === "3" || (comp.leaveKeys || []).some(isTruthyFlag);
+        return { ...comp, state: left ? "left" : "hq", pc: reservePc, portrait, canMove: true };
+      }
+      if ((comp.deadKeys || []).some(isTruthyFlag)) return { ...comp, state: "dead", pc: null, portrait, canMove: false };
+      if ((comp.arrestedKeys || []).some(isTruthyFlag)) return { ...comp, state: "arrested", pc: null, portrait, canMove: false };
+      const hasStatus = statusVal !== undefined && statusVal !== "" && statusVal !== "0";
+      const hasMetFlag = globals.some(g => g.v !== "" && g.v !== "0" && (comp.metPatterns || []).some(re => re.test(g.k)));
+      if (hasStatus || hasMetFlag) return { ...comp, state: "met", pc: null, portrait, canMove: false };
+      return { ...comp, state: "unmet", pc: null, portrait, canMove: false };
+    });
+
+    return {
+      entries,
+      total: entries.length,
+      metCount: entries.filter(e => e.state !== "unmet").length,
+      activeCount: entries.filter(e => e.state === "active").length,
+      hqCount: entries.filter(e => e.state === "hq" || e.state === "left").length,
+    };
+  }
+
+  function copyPlacement(fromPc, toPc) {
+    if (!fromPc || !toPc) return;
+    for (const tag of ["position", "rotation"]) {
+      const keep = child(fromPc, tag), old = child(toPc, tag);
+      if (keep && old) old.replaceWith(keep.cloneNode(true));
+      else if (keep) toPc.append(keep.cloneNode(true));
+    }
+  }
+
+  function clearCompanionLeaveFlags(doc, comp) {
+    if (!comp) return;
+    for (const k of comp.leaveKeys || []) deleteGlobal(doc, k);
+    for (const prefix of comp.warningPrefixes || []) {
+      for (const g of listGlobals(doc)) if (g.k.startsWith(prefix)) g.node.remove();
+    }
+  }
+
+  // Moves an existing reserve character (<rosterpcs> or <nonPartyCnpcs>) into
+  // the active squad (<pcs>). Copies the lead member's position so they spawn
+  // beside the squad, and updates companion status globals when applicable.
+  function addToSquad(doc, pc) {
+    const loc = pcLocation(pc);
+    if (loc === "active") throw new Error(`${pcName(pc)} is already in the active squad.`);
+    if (loc !== "roster" && loc !== "cnpc") throw new Error(`${pcName(pc)} isn't in reserve at Ranger HQ.`);
+    if (isCompanion(pc)) {
+      const cid = text(pc, "companionId");
+      if (pcs(doc).some(p => text(p, "companionId") === cid)) {
+        throw new Error(`${pcName(pc)} is already in the active squad.`);
+      }
+    }
+    const lead = pcs(doc)[0];
+    if (lead) copyPlacement(lead, pc);
+    ensure(rootOf(doc), "pcs").append(pc);
+    const comp = companionInfo(pc);
+    if (comp) {
+      setGlobal(doc, comp.statusKey, "1");
+      clearCompanionLeaveFlags(doc, comp);
+    }
+    const count = pcs(doc).length;
+    return { pc, count, overCap: count > GAME_PARTY_CAP };
+  }
+
+  // Moves an active squad member into reserve at Ranger HQ: custom/premade
+  // Rangers go to <rosterpcs>, story companions go to <nonPartyCnpcs>.
+  function moveToReserve(doc, pc) {
+    if (pcLocation(pc) !== "active") throw new Error(`${pcName(pc)} isn't in the active squad.`);
+    if (pcs(doc).length <= 1) throw new Error("You need at least one active squad member.");
+    if (isCompanion(pc)) {
+      ensure(rootOf(doc), "nonPartyCnpcs").append(pc);
+      const comp = companionInfo(pc);
+      if (comp) setGlobal(doc, comp.statusKey, "2");
+      return { pc, destination: "nonPartyCnpcs", count: pcs(doc).length };
+    }
+    ensure(rootOf(doc), "rosterpcs").append(pc);
+    return { pc, destination: "rosterpcs", count: pcs(doc).length };
   }
   function setAllAttributes(pc, value) {
     let n = 0;
@@ -540,6 +715,7 @@ const Model = (() => {
 
   // Reads a character export and checks it against the save without changing
   // anything. Throws if it can't be imported; otherwise returns warnings.
+  // When target is null, checks for adding as a new squad member.
   function checkImport(doc, json, target) {
     let data;
     try { data = typeof json === "string" ? JSON.parse(json) : json; } catch { throw new Error("That file isn't a character export."); }
@@ -550,16 +726,27 @@ const Model = (() => {
     const missing = REQUIRED_PC_PARTS.filter(t => !child(pc, t));
     if (missing.length) throw new Error("The character file is incomplete (missing " + missing.join(", ") + ").");
     const cid = text(pc, "companionId");
-    const isCompanion = cid !== "" && cid !== "-1";
-    if (isCompanion && pcs(doc).some(p => p !== target && text(p, "companionId") === cid)) {
-      throw new Error(`${pcName(pc)} is already in this squad, and a companion can't be in it twice.`);
+    const comp = cid !== "" && cid !== "-1";
+    const dupPool = target ? pcs(doc) : [...pcs(doc), ...nonPartyCnpcs(doc)];
+    if (comp && dupPool.some(p => p !== target && text(p, "companionId") === cid)) {
+      throw new Error(`${pcName(pc)} is already in this ${target ? "squad" : "save"}, and a companion can't be in it twice.`);
     }
     const warnings = [];
-    if (isCompanion) warnings.push(`${pcName(pc)} is a story companion. Importing companions into another save may confuse the story.`);
-    const targetName = text(target, "displayName");
-    const followers = children(child(rootOf(doc), "followers"), "followerdata").filter(f => targetName && text(f, "pcName") === targetName);
-    if (followers.length) warnings.push(`${followers.length} follower${followers.length === 1 ? " is" : "s are"} assigned to ${pcName(target)} by name and may stop following anyone.`);
+    if (comp) warnings.push(`${pcName(pc)} is a story companion. Importing companions into another save may confuse the story.`);
+    if (!target && pcs(doc).length >= GAME_PARTY_CAP) {
+      warnings.push(`Your squad already has ${pcs(doc).length} members. Going over ${GAME_PARTY_CAP} locks the in-game Manage Squad screen and can stall a few Steeltown DLC cutscenes.`);
+    }
+    if (target) {
+      const targetName = text(target, "displayName");
+      const followers = children(child(rootOf(doc), "followers"), "followerdata").filter(f => targetName && text(f, "pcName") === targetName);
+      if (followers.length) warnings.push(`${followers.length} follower${followers.length === 1 ? " is" : "s are"} assigned to ${pcName(target)} by name and may stop following anyone.`);
+    }
     return { parsed: pc, name: pcName(pc), warnings };
+  }
+
+  function refreshImportedIds(pc) {
+    for (const u of pc.querySelectorAll("uid")) if (GUID.test(u.textContent)) u.textContent = uuid();
+    if (child(pc, "clientUniqueUGCKey") && text(pc, "clientUniqueUGCKey")) setText(pc, "clientUniqueUGCKey", uuid());
   }
 
   // Replaces target with the imported character. Keeps the target's position
@@ -567,15 +754,26 @@ const Model = (() => {
   function importCharacter(doc, json, target) {
     const { parsed, warnings } = checkImport(doc, json, target);
     const pc = doc.importNode(parsed, true);
-    for (const tag of ["position", "rotation"]) {
-      const keep = child(target, tag), old = child(pc, tag);
-      if (keep && old) old.replaceWith(keep.cloneNode(true));
-      else if (keep) pc.append(keep.cloneNode(true));
-    }
-    for (const u of pc.querySelectorAll("uid")) if (GUID.test(u.textContent)) u.textContent = uuid();
-    if (child(pc, "clientUniqueUGCKey") && text(pc, "clientUniqueUGCKey")) setText(pc, "clientUniqueUGCKey", uuid());
+    copyPlacement(target, pc);
+    refreshImportedIds(pc);
     target.replaceWith(pc);
     return { pc, warnings };
+  }
+
+  // Appends an imported character to the active squad (<pcs>).
+  function importAsNewMember(doc, json) {
+    const { parsed, warnings } = checkImport(doc, json, null);
+    const pc = doc.importNode(parsed, true);
+    const lead = pcs(doc)[0];
+    if (lead) copyPlacement(lead, pc);
+    refreshImportedIds(pc);
+    ensure(rootOf(doc), "pcs").append(pc);
+    const comp = companionInfo(pc);
+    if (comp) {
+      setGlobal(doc, comp.statusKey, "1");
+      clearCompanionLeaveFlags(doc, comp);
+    }
+    return { pc, warnings, count: pcs(doc).length };
   }
 
   // Diff
@@ -831,7 +1029,7 @@ const Model = (() => {
 
   // Human readable labels
   const SECTION_NAMES = {
-    pcs: "Squad", hostInventory: "Inventory", globals: "Story flags", cars: "Vehicles", levels: "Map areas",
+    pcs: "Squad", rosterpcs: "Reserve Rangers", hostInventory: "Inventory", globals: "Story flags", cars: "Vehicles", levels: "Map areas",
     quests: "Quests", conversations: "Conversations", factions: "Factions", worldMap: "World map",
     followers: "Followers", animalCompanions: "Animal companions", nonPartyCnpcs: "Companions not in party",
     cassettetapes: "Cassette tapes", creepydolls: "Creepy dolls", appearances: "Unlocked outfits",
@@ -881,7 +1079,9 @@ const Model = (() => {
     INT_MAX, INT_MIN, GUID, clampInt, isDevCode,
     getGlobal, setGlobal, deleteGlobal, listGlobals, PARTY_STATS, reputations,
     makeItem, addInventoryItem, isStackable, MAX_COPIES, splitStack, duplicateItem, getScrap, setScrap, itemCategory, ITEM_CATEGORIES, isInventoryCode,
-    ATTRIBUTES, SKILLS, COMBAT_SHOOTING, pcs, pcName, pcIdentity, setAllAttributes, findSkill, setSkill,
+    ATTRIBUTES, SKILLS, COMBAT_SHOOTING, GAME_PARTY_CAP, COMPANIONS,
+    pcs, rosterPcs, nonPartyCnpcs, allReservePcs, isCompanion, companionInfo, pcLocation, pcName, pcIdentity, pcPortrait, companionPortrait, companionRoster,
+    addToSquad, moveToReserve, setAllAttributes, findSkill, setSkill,
     PERK_ABILITIES, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
     GEAR_SLOTS, slotLabel, equipped, equip, equipNew, unequip, outfitOptions,
@@ -889,7 +1089,7 @@ const Model = (() => {
     vehicleSlot, setVehiclePart, cars, carName,
     COLLECTIONS, collection, getCollection, addToCollection, removeFromCollection, missingFromCollection, collectionFor,
     isOutfitItem, unlockOutfit, outfitSets, outfitSetKey, outfitSetForItem,
-    exportCharacter, checkImport, importCharacter,
+    exportCharacter, checkImport, importCharacter, importAsNewMember,
     diff, resolve, applyChanges, changeNode, sectionOf,
   };
 })();

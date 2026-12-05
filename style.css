@@ -141,15 +141,78 @@ input[type=search] { width: 100%; }
 .subtabs button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
 /* Squad */
-.squad { display: grid; grid-template-columns: 210px 1fr; gap: 14px; align-items: start; }
-.pc-list { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 70px; }
+.squad { display: grid; grid-template-columns: 250px 1fr; gap: 14px; align-items: start; }
+.squad-side { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 70px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px; }
+.pc-list { display: flex; flex-direction: column; gap: 6px; }
 .pc-list button {
   text-align: left; background: var(--panel); border: 1px solid var(--line); color: var(--text);
-  border-radius: var(--radius); padding: 10px 12px; cursor: pointer; font: inherit; display: flex; flex-direction: column;
+  border-radius: var(--radius); padding: 8px 10px; cursor: pointer; font: inherit;
+  display: flex; align-items: center; gap: 10px;
 }
 .pc-list button:hover { border-color: #565b63; }
 .pc-list button.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.pc-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pc-meta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-meta .muted { font-size: 12px; }
+.import-new { align-self: flex-start; }
+.reserve-section { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.reserve-list { display: flex; flex-direction: column; gap: 6px; }
+.reserve-row {
+  display: flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 6px 8px;
+}
+.reserve-row:hover { border-color: #565b63; }
+.reserve-row.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.reserve-pick {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;
+  background: none; border: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; padding: 2px;
+}
+.pc-detail { min-width: 0; }
 .pc-detail h2 { margin: 0 0 12px; }
+
+/* Portraits & pills */
+.portrait {
+  position: relative; flex: none; overflow: hidden; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--bg);
+  display: grid; place-items: center; color: var(--muted); font-weight: 700;
+}
+.portrait.sm { width: 36px; height: 36px; font-size: 12px; }
+.portrait.md { width: 44px; height: 44px; font-size: 13px; }
+.portrait.lg { width: 56px; height: 56px; font-size: 16px; border-radius: 8px; }
+.portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.portrait.locked img { filter: grayscale(1); opacity: .45; }
+.portrait.locked { opacity: .65; }
+.pill {
+  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 99px;
+  font-size: 11.5px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+}
+.pill.ok { border-color: #2f6b45; background: #18291f; color: var(--ok); }
+.pill.warn { border-color: #6b5520; background: #2a2414; color: var(--warn); }
+
+/* Unique companions tracker */
+.companion-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 8px; margin-top: 4px;
+}
+.comp-card {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.comp-card:not(.locked) { cursor: pointer; }
+.comp-card:not(.locked):hover { border-color: #565b63; background: #1c1e21; }
+.comp-card.selected { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.comp-card.state-active { border-color: #2f5a3e; }
+.comp-card.state-hq { border-color: #5a4822; }
+.comp-card.state-left { border-color: #6b5520; }
+.comp-card.locked { opacity: .55; background: #161719; }
+.comp-info { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+.comp-info strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-status { font-size: 12px; color: var(--muted); }
+.comp-card.state-active .comp-status { color: var(--ok); }
+.comp-card.state-hq .comp-status { color: var(--accent); }
+.comp-card.state-left .comp-status { color: var(--warn); }
+.comp-card.state-dead .comp-status { color: var(--err); }
+.comp-where { font-size: 11.5px; color: #757a82; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .rows { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
@@ -263,8 +326,10 @@ li.flash > .node { animation: flash 1.6s ease-out; }
 
 @media (max-width: 760px) {
   .squad { grid-template-columns: 1fr; }
-  .pc-list { position: static; flex-direction: row; overflow-x: auto; }
-  .pc-list button { min-width: 140px; }
+  .squad-side { position: static; }
+  .pc-list { flex-direction: row; overflow-x: auto; }
+  .pc-list button { min-width: 170px; }
+  .companion-grid { grid-template-columns: 1fr; }
   #topbar h1 { font-size: 15px; width: 100%; }
   .add-row { flex-wrap: wrap; }
   .node .actions { opacity: 1; }
@@ -291,8 +356,10 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; cursor: poin
 .flash { animation: flash 1.6s ease-out; border-radius: 6px; }
 
 /* Squad */
-.pc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-.pc-head h2 { margin: 0; flex: 1; }
+.pc-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.pc-title { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 180px; }
+.pc-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pc-head h2 { margin: 0; }
 .pc-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .slot-label { width: 150px; flex: none; color: var(--muted); font-size: 12.5px; }
 .thumb-empty { width: 44px; height: 44px; flex: none; border: 1px dashed var(--line); border-radius: 6px; }
