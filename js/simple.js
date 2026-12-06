@@ -1451,24 +1451,44 @@ const SimpleEditor = (() => {
       const remove = m => () => {
         Model.removeMod(item, m);
         dialog.close();
-        done("Removed " + displayName(m));
+        done(`Removed ${displayName(m)} to inventory`);
       };
       const current = Model.itemMods(item).map(m => el("div.row",
         wikiThumb(displayName(m)),
         el("span.grow", el("strong", displayName(m)), el("span.code", m)),
         el("button.icon", { type: "button", title: "Remove", onclick: remove(m) }, "✕")));
+      const ownedByCode = new Map();
+      for (const invItem of children(child(save(), "hostInventory"), "item")) {
+        const mc = text(invItem, "templateName");
+        if (!Model.modFits(code, mc)) continue;
+        const qty = parseInt(text(invItem, "quantity"), 10) || 1;
+        const entry = ownedByCode.get(mc);
+        if (entry) entry.qty += qty;
+        else ownedByCode.set(mc, { item: invItem, qty });
+      }
+      const entries = [
+        ...[...ownedByCode].map(([mc, { item: invItem, qty }]) => ({
+          value: { item: invItem, code: mc }, code: mc, name: displayName(mc),
+          sub: `In inventory (${qty})`, rank: 0,
+        })),
+        ...options.map(mc => ({ value: { code: mc }, code: mc, rank: 1 })),
+      ];
       const picker = codePicker({
-        entries: options, placeholder: "Search mods…", thumbs: true,
-        onPick: m => {
+        entries, placeholder: "Search mods…", thumbs: true,
+        onPick: pick => {
           let old;
-          try { old = Model.addMod(item, m); } catch (e) { toast(e.message); return; }
+          try {
+            old = pick.item ? Model.addModFromInventory(item, pick.item) : Model.addMod(item, pick.code);
+          } catch (e) { toast(e.message); return; }
           dialog.close();
-          done(old ? `Replaced ${displayName(old)} with ${displayName(m)}` : "Added " + displayName(m));
+          const name = displayName(pick.code);
+          done(old ? `Replaced ${displayName(old)} with ${name} (${displayName(old)} moved to inventory)`
+            : pick.item ? `Fitted ${name} from inventory` : `Added ${name}`);
         },
       });
       const dialog = modal("Mods: " + displayName(code), el("div",
         current.length ? el("div.rows", current) : el("p.muted", "No mods."),
-        el("p.hint", "A new mod replaces one of the same type. Not every gun has every slot, so check it in game."),
+        el("p.hint", "Your own mods are listed first. Anything else is created new. Removed or replaced mods go back to the inventory. Not every gun has every slot, so check it in game."),
         picker));
     };
     return el("button.btn", { type: "button", dataset: { key: "mods-" + text(item, "uid") }, onclick: open }, "Mods…");

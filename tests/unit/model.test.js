@@ -232,11 +232,21 @@ describe("Equipment", () => {
 describe("Weapon and armour mods", () => {
   beforeEach(() => { d = Fixtures.doc(); });
   const SNIPER = "ITM_Equip_Weapon_SniperRifle_Tier6-1_SR2000Argent";
+  const HELMET = "ITM_Equip_Armor_Helmet_Light_Tier6-1_RangerHelmet";
   const sniper = () => [...d.querySelectorAll("item")].find(i => text(i, "templateName") === SNIPER);
+  const invItems = () => children(child(d.documentElement, "hostInventory"), "item");
+  const invCodes = () => invItems().map(i => text(i, "templateName"));
 
   it("reads the mods already on an item", () => {
     expect(Model.itemMods(sniper())).toEqual(["ITM_WeaponMod_Ranged_Barrel_Tier2-3"]);
     expect(Model.itemMods(Model.makeItem(d, SNIPER))).toEqual([]);
+  });
+
+  it("checks whether a mod fits an item", () => {
+    expect(Model.modFits(SNIPER, "ITM_WeaponMod_Ranged_Scope_Tier1-1")).toBeTruthy();
+    expect(Model.modFits(SNIPER, "ITM_WeaponMod_Melee_Grip_Tier1-1")).toBeFalsy();
+    expect(Model.modFits(HELMET, "ITM_ArmorMod_Helmet_Tier1-1_GlancePlates")).toBeTruthy();
+    expect(Model.modFits(HELMET, "ITM_ArmorMod_Chest_Tier1-1_AramidPads")).toBeFalsy();
   });
 
   it("offers mods that suit the item, and none for other items", () => {
@@ -247,23 +257,31 @@ describe("Weapon and armour mods", () => {
     const blade = Model.modOptions("ITM_Equip_Weapon_Bladed_Tier1-1_HuntingKnife");
     expect(blade.includes("ITM_WeaponMod_Melee_Grip_Tier1-1")).toBeTruthy();
     expect(blade.includes("ITM_WeaponMod_Ranged_Scope_Tier1-1")).toBeFalsy();
-    const helmet = Model.modOptions("ITM_Equip_Armor_Helmet_Light_Tier6-1_RangerHelmet");
+    const helmet = Model.modOptions(HELMET);
     expect(helmet.includes("ITM_ArmorMod_Helmet_Tier1-1_GlancePlates")).toBeTruthy();
     expect(helmet.includes("ITM_ArmorMod_Chest_Tier1-1_AramidPads")).toBeFalsy();
     expect(Model.modOptions("ITM_Consumable_Healing_MedicPack")).toEqual([]);
   });
 
-  it("adds a mod, replacing one of the same type", () => {
+  it("adds a mod, replacing one of the same type and returning the old mod to inventory", () => {
     const gun = sniper();
+    const beforeCount = invItems().length;
     expect(Model.addMod(gun, "ITM_WeaponMod_Ranged_Scope_Tier1-1")).toBe(null);
+    expect(invItems().length).toBe(beforeCount);
     expect(Model.addMod(gun, "ITM_WeaponMod_Ranged_Barrel_Tier1-1")).toBe("ITM_WeaponMod_Ranged_Barrel_Tier2-3");
     expect(Model.itemMods(gun)).toEqual(["ITM_WeaponMod_Ranged_Barrel_Tier1-1", "ITM_WeaponMod_Ranged_Scope_Tier1-1"]);
+    const returned = invItems().find(i => text(i, "templateName") === "ITM_WeaponMod_Ranged_Barrel_Tier2-3");
+    expect(returned).toBeTruthy();
+    expect(text(returned, "slot")).toBe("0");
+    expect(text(returned, "quantity")).toBe("1");
   });
 
-  it("creates the mods list on an item that had none", () => {
-    const helmet = Model.makeItem(d, "ITM_Equip_Armor_Helmet_Light_Tier6-1_RangerHelmet");
-    Model.addMod(helmet, "ITM_ArmorMod_Helmet_Tier1-1_GlancePlates");
+  it("creates the mods list on an item that had none and returns replaced armour mods", () => {
+    const helmet = Model.makeItem(d, HELMET);
+    expect(Model.addMod(helmet, "ITM_ArmorMod_Helmet_Tier1-1_GlancePlates")).toBe(null);
     expect(helmet.querySelector("mods > mod").textContent).toBe("ITM_ArmorMod_Helmet_Tier1-1_GlancePlates");
+    expect(Model.addMod(helmet, "ITM_ArmorMod_Helmet_Tier1-2_ImpactFoam")).toBe("ITM_ArmorMod_Helmet_Tier1-1_GlancePlates");
+    expect(invCodes().includes("ITM_ArmorMod_Helmet_Tier1-1_GlancePlates")).toBeTruthy();
   });
 
   it("refuses mods that don't suit the item", () => {
@@ -271,12 +289,43 @@ describe("Weapon and armour mods", () => {
     expect(() => Model.addMod(sniper(), "ITM_Scrap")).toThrow(/can't go on/);
   });
 
-  it("removes a mod, and the empty list with the last one", () => {
+  it("removes a mod, removes the empty list, and returns the mod to inventory", () => {
     const gun = sniper();
+    const beforeCount = invItems().length;
     expect(Model.removeMod(gun, "ITM_WeaponMod_Ranged_Scope_Tier1-1")).toBeFalsy();
+    expect(invItems().length).toBe(beforeCount);
     expect(Model.removeMod(gun, "ITM_WeaponMod_Ranged_Barrel_Tier2-3")).toBeTruthy();
     expect(Model.itemMods(gun)).toEqual([]);
     expect(child(gun, "mods")).toBe(null);
+    const returned = invItems().find(i => text(i, "templateName") === "ITM_WeaponMod_Ranged_Barrel_Tier2-3");
+    expect(returned).toBeTruthy();
+    expect(text(returned, "slot")).toBe("0");
+    expect(text(returned, "quantity")).toBe("1");
+
+    const helmet = Model.makeItem(d, HELMET);
+    Model.addMod(helmet, "ITM_ArmorMod_Helmet_Tier1-1_GlancePlates");
+    expect(Model.removeMod(helmet, "ITM_ArmorMod_Helmet_Tier1-1_GlancePlates")).toBeTruthy();
+    expect(invCodes().includes("ITM_ArmorMod_Helmet_Tier1-1_GlancePlates")).toBeTruthy();
+  });
+
+  it("fits a mod from inventory, consuming one copy and returning any replaced mod", () => {
+    const gun = sniper();
+    const invBarrel = Model.addInventoryItem(d, "ITM_WeaponMod_Ranged_Barrel_Tier1-1", 1);
+    expect(Model.addModFromInventory(gun, invBarrel)).toBe("ITM_WeaponMod_Ranged_Barrel_Tier2-3");
+    expect(Model.itemMods(gun)).toEqual(["ITM_WeaponMod_Ranged_Barrel_Tier1-1"]);
+    expect(invBarrel.parentNode).toBe(null);
+    expect(invCodes().includes("ITM_WeaponMod_Ranged_Barrel_Tier2-3")).toBeTruthy();
+
+    const stackedScope = Model.addInventoryItem(d, "ITM_WeaponMod_Ranged_Scope_Tier1-1", 1);
+    setText(stackedScope, "quantity", "3");
+    expect(Model.addModFromInventory(gun, stackedScope)).toBe(null);
+    expect(Model.itemMods(gun)).toEqual(["ITM_WeaponMod_Ranged_Barrel_Tier1-1", "ITM_WeaponMod_Ranged_Scope_Tier1-1"]);
+    expect(stackedScope.parentNode).toBeTruthy();
+    expect(text(stackedScope, "quantity")).toBe("2");
+
+    const meleeMod = Model.addInventoryItem(d, "ITM_WeaponMod_Melee_Grip_Tier1-1", 1);
+    expect(() => Model.addModFromInventory(gun, meleeMod)).toThrow(/can't go on/);
+    expect(meleeMod.parentNode).toBeTruthy();
   });
 });
 

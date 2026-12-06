@@ -933,7 +933,10 @@ const Model = (() => {
     return modCodes.filter(c => modFits(itemCode, c));
   }
   function itemMods(item) { return children(child(item, "mods"), "mod").map(m => m.textContent); }
-  // Returns the code of the mod it replaced, or null.
+  function returnModToInventory(doc, modCode) {
+    if (ITEM_CODE.test(modCode) && !isOutfitItem(modCode)) addInventoryItem(doc, modCode, 1);
+  }
+  // Returns the code of the mod it replaced, or null. Any replaced mod goes back to inventory.
   function addMod(item, modCode) {
     const itemCode = text(item, "templateName");
     if (!modFits(itemCode, modCode)) throw new Error(`${displayName(modCode)} can't go on ${displayName(itemCode)}.`);
@@ -943,6 +946,15 @@ const Model = (() => {
     if (!same) { list.append(newEl(item.ownerDocument, "mod", modCode)); return null; }
     const old = same.textContent;
     same.textContent = modCode;
+    returnModToInventory(item.ownerDocument, old);
+    return old;
+  }
+  // Moves one mod from the shared inventory onto an item; any replaced mod goes back to inventory.
+  function addModFromInventory(item, invItem) {
+    const old = addMod(item, text(invItem, "templateName"));
+    const qty = parseInt(text(invItem, "quantity"), 10) || 1;
+    if (qty <= 1) invItem.remove();
+    else setText(invItem, "quantity", qty - 1);
     return old;
   }
   function removeMod(item, modCode) {
@@ -951,6 +963,7 @@ const Model = (() => {
     if (!m) return false;
     m.remove();
     if (!children(list, "mod").length) list.remove();
+    returnModToInventory(item.ownerDocument, modCode);
     return true;
   }
 
@@ -1457,7 +1470,7 @@ const Model = (() => {
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
     FOLLOWERS, followers, animalCompanions, followerInfo, followerPortrait, followerOwnerName, followerOwnerPc, followerRoster, addOrReviveFollower, reassignFollower, removeFollower,
     GEAR_SLOTS, slotLabel, equipped, equip, equipNew, unequip, outfitOptions,
-    modOptions, itemMods, addMod, removeMod,
+    modFits, modOptions, itemMods, addMod, addModFromInventory, removeMod,
     vehicleSlot, setVehiclePart, cars, carName,
     COLLECTIONS, collection, getCollection, addToCollection, removeFromCollection, missingFromCollection, collectionFor,
     isOutfitItem, unlockOutfit, outfitSets, outfitSetKey, outfitSetForItem,

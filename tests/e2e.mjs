@@ -282,6 +282,26 @@ export function endToEnd({ savePath }) {
     await page.click(".modal .row:has-text('ITM_WeaponMod_Ranged_Barrel_Tier2-3') button[title=Remove]");
     const out = await download(page);
     check(out.xml.includes("<mods><mod>ITM_WeaponMod_Ranged_Scope_Tier1-1</mod></mods>"), "scope added, barrel removed");
+    check(/<hostInventory>[\s\S]*<item><templateName>ITM_WeaponMod_Ranged_Barrel_Tier2-3<\/templateName><slot>0<\/slot>/.test(out.xml), "removed barrel returned to inventory");
+  });
+
+  test("fits a mod from inventory and returns replaced mod to inventory", async page => {
+    await openFixture(page);
+    const mods = ".row:has(.slot-label:text('Primary weapon')) button:has-text('Mods')";
+    await page.click(mods);
+    await page.click(".modal .row:has-text('ITM_WeaponMod_Ranged_Barrel_Tier2-3') button[title=Remove]");
+    await page.click(mods);
+    await page.fill(".modal .picker input", "ITM_WeaponMod_Ranged_Barrel_Tier1-1");
+    await page.keyboard.press("Enter");
+    await page.click(mods);
+    await page.fill(".modal .picker input", "ITM_WeaponMod_Ranged_Barrel_Tier2-3");
+    check((await page.textContent(".modal .picker-list li.active")).includes("In inventory (1)"), "owned mod listed first");
+    await page.keyboard.press("Enter");
+    const out = await download(page);
+    check(out.xml.includes("<mods><mod>ITM_WeaponMod_Ranged_Barrel_Tier2-3</mod></mods>"), "owned barrel fitted");
+    const invXml = out.xml.slice(out.xml.indexOf("<hostInventory>"), out.xml.indexOf("</hostInventory>"));
+    check(!invXml.includes("ITM_WeaponMod_Ranged_Barrel_Tier2-3"), "fitted mod consumed from inventory");
+    check(invXml.includes("ITM_WeaponMod_Ranged_Barrel_Tier1-1"), "replaced mod returned to inventory");
   });
 
   test("lists changes since the last download", async page => {
