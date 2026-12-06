@@ -318,15 +318,30 @@ input[type=search] { width: 100%; }
 .skill-title { font-size: 13px; letter-spacing: .05em; color: #e6eaef; }
 .hq-met-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 
-/* Clickable background, quirk & perk toggle grids */
-.trait-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.trait-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+/* Mini-cards for Backgrounds, Quirks, Perks & Other skills */
+.trait-section {
+  margin-top: 16px; padding: 14px 16px;
+  background: #15171b; border: 1px solid #343942; border-radius: 10px;
+  box-shadow: inset 3px 0 0 #48505c;
+}
+.trait-section[data-slot="BCK_"] { box-shadow: inset 3px 0 0 #d49b3d; }
+.trait-section[data-slot="QRK_"] { box-shadow: inset 3px 0 0 #c96f4a; }
+.trait-section[data-slot="PRK_"] { box-shadow: inset 3px 0 0 #4c82b8; }
+.trait-section[data-slot="SKL_"] { box-shadow: inset 3px 0 0 #d97834; }
+.trait-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #2b2f37;
+}
+.trait-title { display: flex; align-items: center; gap: 8px; }
+.trait-title h4 {
+  margin: 0; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #e8ecf1;
+}
 .trait-head .label { font-size: 13px; font-weight: 600; color: var(--text); }
 .trait-filter { width: min(280px, 100%); font-size: 13px; padding: 5px 9px; }
 .trait-empty { margin: 4px 0 8px; font-size: 13px; }
 .trait-scroll {
-  margin-top: 8px; max-height: 270px; overflow-y: auto; padding: 6px;
-  background: #141517; border: 1px solid var(--line); border-radius: 8px;
+  margin-top: 10px; max-height: 270px; overflow-y: auto; padding: 8px;
+  background: #101215; border: 1px solid #282c34; border-radius: 8px;
 }
 .trait-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
 .trait-card {

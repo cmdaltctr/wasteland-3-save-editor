@@ -850,8 +850,9 @@ const SimpleEditor = (() => {
 
       otherSection = el("div.trait-section", { dataset: { slot: "SKL_" } },
         el("div.trait-head",
-          el("span.label", `Other skills (${missing.length} available, click to learn)`),
+          el("div.trait-title", el("h4", "Other skills"), el("span.pill", `${missing.length} available`)),
           filterInput),
+        el("p.hint", "Click any skill below to learn it at level 1."),
         el("div.trait-scroll", grid, noMatch));
     }
 
@@ -976,7 +977,7 @@ const SimpleEditor = (() => {
 
       return el("div.trait-section", { dataset: { slot: prefix } },
         el("div.trait-head",
-          el("span.label", `${label} (${activeCodes.length} enabled)`),
+          el("div.trait-title", el("h4", label), el("span.pill" + (activeCodes.length ? ".ok" : ""), `${activeCodes.length} enabled`)),
           filterInput),
         activeTraitRows(activeCodes, prefix, emptyText),
         extra,
@@ -1136,7 +1137,7 @@ const SimpleEditor = (() => {
 
     const perkSection = el("div.trait-section", { dataset: { slot: "PRK_" } },
       el("div.trait-head",
-        el("span.label", `Perks (${normal.length} enabled)`),
+        el("div.trait-title", el("h4", "Perks"), el("span.pill" + (normal.length ? ".ok" : ""), `${normal.length} enabled`)),
         perkFilterInput),
       activeTraitRows(normal, "PRK_", "No perks yet."),
       picker,
