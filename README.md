@@ -38,3 +38,7 @@ npm install
 npx playwright install chromium
 npm test
 ```
+
+## Licence
+
+Licensed under the MIT License; see [LICENSE](LICENSE). This project is a fork of [consolelogreece/wasteland-3-save-editor](https://github.com/consolelogreece/wasteland-3-save-editor); the original upstream MIT licence and other third-party notices are preserved in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
