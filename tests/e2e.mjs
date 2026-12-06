@@ -602,6 +602,24 @@ export function endToEnd({ savePath }) {
     check(out.xml.includes("<name>EFF_AnimalCompanion_MajorTomcat</name>"), "Major Tomcat passive bonus added");
   });
 
+  test("edits attributes and skills with segmented bars and clickable skill grid", async page => {
+    await openFixture(page);
+    // Click segment 8 on Strength bar.
+    await page.click(".attr-row[data-attr='strength'] .wl-seg[aria-label='Strength 8']");
+    equal(await page.inputValue(".attr-row[data-attr='strength'] input"), "8", "strength input synced");
+    // Click an unlearned skill card (Mechanics, id 280) to learn it, then raise via bar to 5.
+    await page.click("[data-slot='SKL_'] .trait-card[data-skill-id='280']");
+    await page.click(".skill-row[data-skill-id='280'] .wl-seg[aria-label='Mechanics 5']");
+    equal(await page.inputValue(".skill-row[data-skill-id='280'] input"), "5", "mechanics bar synced");
+    // Click + Add from HQ modal when HQ is empty -> explains recruiting once in game.
+    await page.click("[data-key='add-from-hq']");
+    check((await page.textContent(".modal")).includes("No Rangers or companions are waiting at Ranger HQ"), "empty HQ hint shown");
+    await page.click(".modal button:has-text('Close')");
+    const out = await download(page);
+    check(out.xml.includes("<strength>8</strength>"), "strength saved");
+    check(out.xml.includes("<skillId>280</skillId><level>5</level>"), "mechanics saved at level 5");
+  });
+
   if (savePath) {
     test(`edits ${savePath} without touching anything else`, async page => {
       const bytes = fs.readFileSync(savePath);

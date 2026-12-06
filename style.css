@@ -241,6 +241,74 @@ input[type=search] { width: 100%; }
 .perk-list-head { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .perk-rows button.thumb { width: 36px; height: 36px; }
 
+/* Wasteland 3 style attribute & skill bars */
+.stat-card-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid #39414a;
+}
+.stat-card-head h3 { margin: 0; }
+.points-badge {
+  background: none; border: none; padding: 2px 6px; border-radius: 6px; cursor: pointer;
+  font: inherit; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase;
+  color: #8bbad6; display: inline-flex; align-items: baseline; gap: 6px;
+}
+.points-badge:hover { background: #ffffff0a; }
+.points-val { color: #f08b32; font-size: 14px; font-weight: 700; }
+.stat-icon {
+  flex: none; width: 32px; height: 32px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--bg); display: grid; place-items: center; overflow: hidden;
+  font-size: 11px; font-weight: 700; color: var(--muted);
+}
+.stat-icon img { width: 100%; height: 100%; object-fit: contain; padding: 2px; }
+.stat-desc { color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.stat-num { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.stat-num input { width: 62px; text-align: center; padding: 4px 6px; font-weight: 600; }
+
+.attr-bars { display: flex; flex-direction: column; gap: 10px; }
+.attr-row {
+  display: grid; grid-template-columns: 32px minmax(135px, 190px) minmax(180px, 1fr) auto;
+  align-items: center; gap: 10px; padding: 4px 0;
+}
+.attr-label { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.attr-label strong { font-size: 13px; letter-spacing: .06em; color: #dfe4ea; }
+
+.wl-bar {
+  display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px;
+  padding: 4px; background: #0d1014; border: 1px solid #48505a; border-radius: 3px;
+  box-shadow: inset 0 1px 4px #000a;
+}
+.wl-bar-attr { transform: skewX(-16deg); margin: 0 4px; }
+.wl-seg {
+  height: 18px; padding: 0; border: 1px solid #262c34; border-radius: 1px;
+  background: #171b20; cursor: pointer; transition: background .08s, border-color .08s, filter .08s;
+}
+.wl-bar-attr .wl-seg.filled {
+  background: linear-gradient(180deg, #98bddb 0%, #6f95b8 55%, #5b7fa2 100%);
+  border-color: #aac9e2;
+  box-shadow: inset 0 1px 0 #ffffff44;
+}
+.wl-bar-attr .wl-seg.preview {
+  background: linear-gradient(180deg, #b6d6f0 0%, #83add1 100%);
+  border-color: #d0e7fa;
+}
+.wl-bar-skill .wl-seg { height: 17px; }
+.wl-bar-skill .wl-seg.filled {
+  background: linear-gradient(180deg, #ee9243 0%, #cf6d28 55%, #b5591b 100%);
+  border-color: #f4aa65;
+  box-shadow: inset 0 1px 0 #ffffff38;
+}
+.wl-bar-skill .wl-seg.preview {
+  background: linear-gradient(180deg, #f8ad63 0%, #e07d33 100%);
+  border-color: #ffd09c;
+}
+
+.learned-head { margin-top: 10px; margin-bottom: 4px; }
+.learned-head .label { font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; color: #c7ced6; font-weight: 600; }
+.skill-row { flex-direction: column; align-items: stretch; gap: 7px; padding: 10px 0; }
+.skill-top { display: flex; align-items: center; gap: 10px; }
+.skill-title { font-size: 13px; letter-spacing: .05em; color: #e6eaef; }
+.hq-met-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+
 /* Clickable background, quirk & perk toggle grids */
 .trait-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .trait-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
@@ -381,6 +449,8 @@ li.flash > .node { animation: flash 1.6s ease-out; }
   .pc-list button { min-width: 170px; }
   .companion-grid { grid-template-columns: 1fr; }
   .pet-grid, .trait-grid { grid-template-columns: 1fr; }
+  .attr-row { grid-template-columns: 32px 1fr auto; }
+  .attr-row .wl-bar { grid-column: 1 / -1; }
   #topbar h1 { font-size: 15px; width: 100%; }
   .add-row { flex-wrap: wrap; }
   .node .actions { opacity: 1; }

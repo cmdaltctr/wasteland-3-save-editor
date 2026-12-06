@@ -293,6 +293,50 @@ for (const code of allCodes) {
   if (desc || img) out[code] = { ...(desc ? { desc } : {}), ...(img ? { img } : {}) };
 }
 
+const ATTR_DEFS = {
+  ATTR_coordination: ["PnP_Attribute_Coordination.png", "Action Points (AP) and status effect resistance"],
+  ATTR_luck: ["PnP_Attribute_Luck.png", "Penetration, lucky actions, evade, crit and mega-crit chance"],
+  ATTR_awareness: ["PnP_Attribute_Awareness.png", "Hit chance, perception and ranged damage"],
+  ATTR_strength: ["PnP_Attribute_Strength.png", "Max Constitution, CON per level, melee damage and throwing range"],
+  ATTR_speed: ["PnP_Attribute_Speed.png", "Combat speed, initiative and evasion"],
+  ATTR_intelligence: ["PnP_Attribute_Intelligence.png", "Critical chance, critical damage, healing bonus and extra skill points"],
+  ATTR_charisma: ["PnP_Attribute_Charisma.png", "Strike rate, leadership range, mission rewards and XP bonus"],
+};
+
+const SKILL_DEFS = {
+  SKL_10:  ["PnP_Skill_AutomaticWeapons_01.png", "Assault rifles and SMGs: hit chance and high-tier weapon access"],
+  SKL_20:  ["PnP_Skill_MeleeCombat.png", "Bladed and blunt weapons: hit chance and melee weapon access"],
+  SKL_30:  ["PnP_Skill_BigGuns.png", "Heavy machine guns and flamethrowers: hit chance and weapon access"],
+  SKL_40:  ["PnP_Skill_Brawling01.png", "Fist weapons: hit chance, combat speed and brawling combos"],
+  SKL_60:  ["PnP_Skill_SmallArms.png", "Pistols, revolvers and shotguns: hit chance and weapon access"],
+  SKL_80:  ["PnP_Skill_SniperRifles.png", "Sniper rifles: hit chance and high-tier rifle access"],
+  SKL_210: ["PnP_Skill_AnimalWhisperer_01.png", "Tame animal companions, boost pet damage and calm hostile beasts"],
+  SKL_220: ["WL3_Skill_Icon_Barter.png", "Better buy/sell prices, junk value and merchant dialogue checks"],
+  SKL_230: ["PnP_Skill_NerdStuff.png", "Hack computers and robots, unlock tech doors and dialogue checks"],
+  SKL_240: ["PnP_Skill_Explosives_01.png", "Explosive damage, rocket launchers, grenades and disarming traps"],
+  SKL_250: ["PnP_Skill_FirstAid_01.png", "Healing effectiveness, reviving downed allies and medical checks"],
+  SKL_260: ["PnP_Skill_Leadership.png", "Aura bonuses to nearby allies' hit chance, crit chance and boss kills"],
+  SKL_270: ["PnP_Skill_Lockpicking.png", "Pick locked doors, safes and loot containers"],
+  SKL_280: ["PnP_Skill_Mechanics.png", "Damage vs robots and vehicles, repair machines and use deployables"],
+  SKL_290: ["PnP_Skill_Survival.png", "Damage vs animals and mutants, avoid world-map ambushes and outdoors checks"],
+  SKL_310: ["PnP_Skill_ToasterRepair.png", "Fire damage and salvaging unique items from broken toasters"],
+  SKL_320: ["WL3_Skill_Icon_WeaponSmithing.png", "Install weapon mods and field-strip weapons for parts and scrap"],
+  SKL_330: ["WL3_Skill_Icon_WeirdScience.png", "Energy, fire and cold damage plus experimental weapons and armour"],
+  SKL_400: ["PnP_Skill_HardAss.png", "Intimidate NPCs and pass tough dialogue checks"],
+  SKL_410: ["PnP_Skill_KissAss.png", "Charm and flatter NPCs to pass persuasive dialogue checks"],
+  SKL_550: ["WL3_Skill_Icon_SneakyShit.png", "Sneak attack damage, detection time, initiative and disarming alarms"],
+  SKL_560: ["PnP_Skill_ArmorModding.png", "Install armour mods and equip high-tier heavy armour"],
+  SKL_570: ["PnP_Skill_CombatShooting.png", "Hidden skill (+5% Critical Chance per level; normally from a skill book)"],
+};
+
+const statFiles = [...Object.values(ATTR_DEFS), ...Object.values(SKILL_DEFS)].map(([f]) => f);
+const statThumbs = await fetchFileThumbs(statFiles);
+for (const [key, [file, desc]] of [...Object.entries(ATTR_DEFS), ...Object.entries(SKILL_DEFS)]) {
+  const img = statThumbs[file] || thumbs[file] || null;
+  if (!img) missingImg.push(`${key} (${file})`);
+  out[key] = { desc, ...(img ? { img } : {}) };
+}
+
 const sorted = Object.fromEntries(Object.keys(out).sort().map(k => [k, out[k]]));
 fs.writeFileSync(OUT,
   "// Effect descriptions and icons for Backgrounds, Quirks and Perks.\n" +

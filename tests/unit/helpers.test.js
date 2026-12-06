@@ -134,4 +134,17 @@ describe("Descriptions and icons for backgrounds, quirks and perks", () => {
     ];
     expect(searchEntries(entries, "cannot wear armor").map(e => e.value)).toEqual(["QRK_DeathWish"]);
   });
+
+  it("provides descriptions and icons for every attribute and skill", () => {
+    for (const a of Model.ATTRIBUTES) {
+      const info = codeInfo("ATTR_" + a);
+      expect(info && info.desc).toBeTruthy();
+      expect(info && info.img).toBeTruthy();
+    }
+    for (const id of Object.keys(Model.SKILLS)) {
+      const info = codeInfo("SKL_" + id);
+      expect(info && info.desc).toBeTruthy();
+      expect(info && info.img).toBeTruthy();
+    }
+  });
 });

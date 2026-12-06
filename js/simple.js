@@ -18,6 +18,7 @@ const SimpleEditor = (() => {
   let invFilter = "", invCategory = "", invPage = 0, addQty = 1;
   let flagFilter = "", flagPage = 0;
   let petOwnerIdx = -1;
+  let skillFilter = "";
   const traitFilter = { BCK_: "", QRK_: "", PRK_: "" };
   let pendingFocus = null;
   const openDetails = new Set();
@@ -387,7 +388,11 @@ const SimpleEditor = (() => {
         el("span.label", `Active squad (${active.length} / ${Model.GAME_PARTY_CAP})`),
         active.length > Model.GAME_PARTY_CAP ? el("span.pill.warn", "Over cap") : null),
       list,
-      el("button.btn.small.import-new", { type: "button", onclick: () => importNewMember() }, "+ Import member…"),
+      el("button.btn.small.import-new", {
+        type: "button",
+        dataset: { key: "add-from-hq" },
+        onclick: () => openAddFromHqModal(reserveItems, compRoster),
+      }, "+ Add from HQ"),
       reserveSection);
 
     return el("div.squad-wrap",
@@ -460,10 +465,56 @@ const SimpleEditor = (() => {
         } }),
         numField("XP", pc, "xp", { min: 0 }),
         numField("Hit points", pc, "hitpoints", { min: 1 }),
-        numField("Unspent attribute points", pc, "availableAttributePoints", { min: 0, focus: "attrpoints" }),
-        numField("Unspent skill points", pc, "availableSkillPoints", { min: 0, focus: "skillpoints" }),
+        numField("Unspent attribute points", pc, "availableAttributePoints", { min: 0, focus: "attrpoints", after: v => {
+          const badge = root.querySelector('[data-points="attr"]');
+          if (badge) badge.textContent = v;
+        } }),
+        numField("Unspent skill points", pc, "availableSkillPoints", { min: 0, focus: "skillpoints", after: v => {
+          const badge = root.querySelector('[data-points="skill"]');
+          if (badge) badge.textContent = v;
+        } }),
         numField("Unspent perk points", pc, "perkPoints", { min: 0, focus: "perkpoints" })),
       el("p.hint", "Changing Level doesn't give any points. To change a build properly, give unspent points and spend them in game."));
+  }
+
+  // Clickable 10-segment Wasteland 3 style stat bar (slanted blue for attributes, orange for skills).
+  function segmentBar(initial, kind, label, onPick) {
+    let val = Math.max(0, Number(initial) || 0);
+    const segs = [];
+    const bar = el("div.wl-bar.wl-bar-" + kind, { role: "group", "aria-label": label });
+    const paint = hover => {
+      for (let i = 0; i < segs.length; i++) {
+        const level = i + 1;
+        segs[i].classList.toggle("filled", level <= val);
+        segs[i].classList.toggle("preview", hover > 0 && level <= hover);
+        segs[i].setAttribute("aria-pressed", String(level <= val));
+      }
+    };
+    for (let level = 1; level <= 10; level++) {
+      const seg = el("button.wl-seg", {
+        type: "button",
+        title: `Set ${label} to ${level}`,
+        "aria-label": `${label} ${level}`,
+        onmouseenter: () => paint(level),
+        onclick: () => {
+          val = level;
+          paint(0);
+          onPick(level);
+        },
+      });
+      segs.push(seg);
+      bar.append(seg);
+    }
+    bar.addEventListener("mouseleave", () => paint(0));
+    paint(0);
+    bar.setValue = n => { val = Math.max(0, Number(n) || 0); paint(0); };
+    return bar;
+  }
+
+  function statIcon(info, fallbackText, cls = "stat-icon") {
+    return info && info.img
+      ? el("span." + cls, el("img", { src: info.img, alt: "", loading: "lazy", onerror() { this.remove(); } }))
+      : el("span." + cls + ".empty", fallbackText);
   }
 
   function renderAttributes(pc, name) {
@@ -471,9 +522,86 @@ const SimpleEditor = (() => {
     const setAll = () => {
       if (Model.setAllAttributes(pc, 10)) done(`Set all of ${name}'s attributes to 10`);
     };
-    return card("Attributes",
-      el("div.grid.attrs", Model.ATTRIBUTES.map(a => numField(capitalise(a), pc, a, { min: 1, softMax: 10 }))),
+    const pts = text(pc, "availableAttributePoints") || "0";
+
+    const rows = Model.ATTRIBUTES.map(a => {
+      const label = capitalise(a);
+      const info = codeInfo("ATTR_" + a);
+      const cur = text(pc, a);
+      let bar;
+      const made = numberInput(cur, v => {
+        const did = setText(pc, a, v);
+        bar.setValue(v);
+        return did;
+      }, { min: 1, softMax: 10 });
+      made.input.setAttribute("aria-label", label);
+      bar = segmentBar(cur, "attr", label, level => {
+        if (setText(pc, a, String(level))) {
+          made.input.showValue(String(level));
+          changed(made.input);
+        }
+      });
+      return el("div.attr-row", { dataset: { attr: a } },
+        statIcon(info, label.slice(0, 2).toUpperCase()),
+        el("div.attr-label",
+          el("strong", label.toUpperCase()),
+          info && info.desc ? el("span.stat-desc", info.desc) : null),
+        bar,
+        el("div.stat-num", made.input, ...made.notes));
+    });
+
+    const head = el("div.stat-card-head",
+      el("h3", "Attributes"),
+      el("button.points-badge", {
+        type: "button",
+        title: "Edit unspent attribute points in Basics",
+        onclick: () => goSection("Basics", "attrpoints"),
+      }, el("span.points-label", "Attribute points remaining:"), " ", el("strong.points-val", { dataset: { points: "attr" } }, pts)));
+
+    return el("section.card.stat-card", { dataset: { section: "Attributes" } },
+      head,
+      el("div.attr-bars", rows),
       el("div.row-actions", el("button.btn", { type: "button", dataset: { key: "set-all-10" }, onclick: setAll }, "Set all to 10")));
+  }
+
+  function openAddFromHqModal(reserveItems, compRoster) {
+    const metLocked = compRoster.entries.filter(e => e.state === "met");
+    const add = item => {
+      dialog.close();
+      movePcToSquad(item.pc);
+    };
+
+    const body = el("div",
+      reserveItems.length
+        ? el("div",
+            el("p.hint", "Pick a Ranger or companion currently waiting at Ranger HQ to move them into your active squad."),
+            el("div.rows", reserveItems.map(item => {
+              const name = Model.pcName(item.pc, item.i);
+              const left = item.kind === "Left party";
+              return el("div.row",
+                portraitEl(Model.pcPortrait(item.pc), name, { size: "md" }),
+                el("span.grow",
+                  el("strong", name),
+                  el("span.muted", `Level ${text(item.pc, "level")} · ${item.kind}`)),
+                el("button.btn.small.primary", { type: "button", onclick: () => add(item) }, left ? "Re-add to squad" : "+ Add to squad"));
+            })))
+        : el("div",
+            el("p", "No Rangers or companions are waiting at Ranger HQ in this save."),
+            el("p.hint", "Wasteland 3 only writes a character's data into the save once you recruit or create them in game at least once (via Sergei Greatski / Manage Squad or their join dialogue). Recruit an extra member in game first, save, and they will appear here ready to add.")),
+      metLocked.length
+        ? el("div.hq-met-section",
+            el("span.label", "Met in story, not recruited yet"),
+            el("p.hint", "You have met these companions, so the save has their story flags, but not their character data yet. Recruit them once in game first so the save won't bug or crash."),
+            el("div.rows", metLocked.map(e => el("div.row",
+              portraitEl(e.portrait, e.name, { size: "sm", muted: true }),
+              el("span.grow", el("strong", e.name), el("span.muted", e.where)),
+              el("span.pill", "Recruit in game")))))
+        : null);
+
+    const dialog = modal("Add squad member from Ranger HQ", body, [
+      { label: "Import .w3char.json…", onClick: () => importNewMember() },
+      { label: "Close", onClick: () => {} },
+    ]);
   }
 
   function exportPc(pc) {
@@ -560,29 +688,108 @@ const SimpleEditor = (() => {
         smallButton("Undo and give skill points instead", putBack));
     });
 
-    const table = el("div.rows", rows.map(row => el("div.row",
-      el("span.grow", el("strong", skillName(row)), el("span.code", "skill id " + skillId(row))),
-      numField("Level", row, "level", { min: 0, softMax: 10, after: warning.refresh }),
-      el("button.icon", { type: "button", title: "Remove skill", onclick: () => { row.remove(); done(); } }, "✕"))));
+    const learnedRows = rows.map(row => {
+      const id = skillId(row);
+      const name = skillName(row);
+      const info = codeInfo("SKL_" + id);
+      const cur = text(row, "level");
+      let bar;
+      const made = numberInput(cur, v => {
+        const did = setText(row, "level", v);
+        bar.setValue(v);
+        warning.refresh();
+        return did;
+      }, { min: 0, softMax: 10 });
+      made.input.setAttribute("aria-label", name + " level");
+      bar = segmentBar(cur, "skill", name, level => {
+        if (setText(row, "level", String(level))) {
+          made.input.showValue(String(level));
+          warning.refresh();
+          changed(made.input);
+        }
+      });
+      return el("div.row.skill-row", { dataset: { skillId: id } },
+        el("div.skill-top",
+          statIcon(info, name.slice(0, 2).toUpperCase()),
+          el("span.grow",
+            el("strong.skill-title", name.toUpperCase()),
+            info && info.desc ? el("span.stat-desc", info.desc) : el("span.code", "skill id " + id)),
+          el("div.stat-num", made.input, ...made.notes),
+          el("button.icon", { type: "button", title: "Remove " + name, onclick: () => { row.remove(); done("Removed " + name); } }, "✕")),
+        bar);
+    });
 
     const have = new Set(rows.map(skillId));
     const missing = Object.entries(Model.SKILLS)
       .filter(([id]) => !have.has(id))
-      .map(([id, name]) => ({
-        value: id, name,
-        sub: id === Model.COMBAT_SHOOTING ? "Hidden skill, normally learned from a skill book" : "",
-      }));
-    const picker = codePicker({
-      entries: missing, placeholder: "Find a skill…", addLabel: "Add skill",
-      onPick: id => { Model.setSkill(pc, id, 1); done(); },
-    });
+      .sort((a, b) => a[1].localeCompare(b[1]));
 
-    return card("Skills",
+    let otherSection = null;
+    if (missing.length) {
+      const filterInput = el("input.trait-filter", {
+        type: "search",
+        value: skillFilter,
+        placeholder: "Filter skills by name or effect…",
+        dataset: { key: "filter-SKL_" },
+      });
+      const grid = el("div.trait-grid");
+      const cards = missing.map(([id, name]) => {
+        const info = codeInfo("SKL_" + id);
+        const desc = info ? info.desc : (id === Model.COMBAT_SHOOTING ? "Hidden skill, normally learned from a skill book" : "");
+        const btn = el("button.trait-card", {
+          type: "button",
+          dataset: { key: "add-skill-" + id, skillId: id },
+          title: `Add ${name} at level 1`,
+          onclick: () => { Model.setSkill(pc, id, 1); done(`Added ${name} (level 1)`); },
+        },
+        statIcon(info, name.slice(0, 2).toUpperCase(), "trait-icon"),
+        el("span.trait-body",
+          el("strong", name),
+          desc ? el("span.trait-desc", desc) : null));
+        btn._search = (name + " " + desc + " " + id).toLowerCase();
+        return btn;
+      });
+      grid.append(...cards);
+
+      const noMatch = el("p.muted.trait-empty", { hidden: true }, "No matching skills.");
+      const applyFilter = () => {
+        const q = filterInput.value.trim().toLowerCase();
+        skillFilter = filterInput.value;
+        let shown = 0;
+        for (const btn of cards) {
+          const hit = !q || btn._search.includes(q);
+          btn.hidden = !hit;
+          if (hit) shown++;
+        }
+        noMatch.hidden = shown > 0;
+      };
+      filterInput.addEventListener("input", applyFilter);
+      applyFilter();
+
+      otherSection = el("div.trait-section", { dataset: { slot: "SKL_" } },
+        el("div.trait-head",
+          el("span.label", `Other skills (${missing.length} available, click to learn)`),
+          filterInput),
+        el("div.trait-scroll", grid, noMatch));
+    }
+
+    const pts = text(pc, "availableSkillPoints") || "0";
+    const head = el("div.stat-card-head",
+      el("h3", "Skills"),
+      el("button.points-badge", {
+        type: "button",
+        title: "Edit unspent skill points in Basics",
+        onclick: () => goSection("Basics", "skillpoints"),
+      }, el("span.points-label", "Skill points:"), " ", el("strong.points-val", { dataset: { points: "skill" } }, pts)));
+
+    return el("section.card.stat-card", { dataset: { section: "Skills" } },
+      head,
       el("p.hint", "Raising a skill here doesn't unlock its recipes or perk slots. Giving skill points in ",
         toSection("Basics", "Basics", "skillpoints"), " and spending them in game does."),
       warning.box,
-      rows.length ? table : el("p.muted", "No skills yet."),
-      missing.length ? picker : null);
+      el("div.learned-head", el("span.label", `Learned skills (${rows.length})`)),
+      rows.length ? el("div.rows.skill-rows", learnedRows) : el("p.muted", "No skills yet. Click any skill below to learn it."),
+      otherSection);
   }
 
   function renderPerks(pc) {
@@ -1413,6 +1620,7 @@ const SimpleEditor = (() => {
     selectedPool = "active";
     view = "squad";
     petOwnerIdx = -1;
+    skillFilter = "";
     invFilter = ""; invCategory = ""; invPage = 0;
     flagFilter = ""; flagPage = 0;
     traitFilter.BCK_ = ""; traitFilter.QRK_ = ""; traitFilter.PRK_ = "";
