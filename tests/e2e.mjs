@@ -639,6 +639,22 @@ export function endToEnd({ savePath }) {
     equal(await page.inputValue("[data-focus=skillpoints] input"), "10", "Basics skill points synced");
   });
 
+  test("groups perks into ordered horizontal skill lanes and highlights matching skills", async page => {
+    await openFixture(page);
+    // Fixture Ranger 1 has Sniper Rifles 7 (skillId 80) and Animal Whisperer 10 (skillId 210).
+    const firstLaneSkill = await page.locator(".perk-lane").first().getAttribute("data-skill-id");
+    equal(firstLaneSkill, "210", "highest character skill lane appears first");
+    check(await page.locator(".perk-lane[data-skill-id='80'].has-skill").count() === 1, "Sniper Rifles lane has blue skill tint");
+    // Sniper Rifles perks are ordered by required level: 2, 5, 7, 10.
+    const sniperLevels = await page.locator(".perk-lane[data-skill-id='80'] .perk-node").evaluateAll(ns => ns.map(n => n.dataset.reqLevel));
+    equal(sniperLevels.join(","), "2,5,7,10", "Sniper Rifles perks ordered by level");
+    // Lv 7 is eligible at skill 7, Lv 10 is not eligible yet — still clickable to add!
+    check(await page.locator(".perk-lane[data-skill-id='80'] .perk-node[data-req-level='7'].eligible").count() === 1, "Lv 7 eligible");
+    check(await page.locator(".perk-lane[data-skill-id='80'] .perk-node[data-req-level='10'].eligible").count() === 0, "Lv 10 not eligible yet");
+    await page.click(".perk-lane[data-skill-id='80'] .perk-node[data-req-level='10']");
+    check(await page.locator(".perk-lane[data-skill-id='80'] .perk-node[data-req-level='10'].on").count() === 1, "unmet perk still toggleable");
+  });
+
   if (savePath) {
     test(`edits ${savePath} without touching anything else`, async page => {
       const bytes = fs.readFileSync(savePath);

@@ -774,4 +774,16 @@ describe("Attribute and skill point costs", () => {
     expect(r4).toEqual({ remaining: 3, spent: 0, over: 0, refunded: 3 });
     expect(text(pc, "availableSkillPoints")).toBe("3");
   });
+
+  it("maps every non-dev perk to a skill lane, General, or Special with level order", () => {
+    const moveUp = Model.perkLaneInfo("PRK_BigGuns_MoveUp", "Big Guns 2: Gain +0.5 Combat Speed.");
+    expect(moveUp).toEqual({ laneKey: "skill:30", laneLabel: "Big Guns", skillId: "30", reqLevel: 2, cleanDesc: "Gain +0.5 Combat Speed." });
+    const wideSpread = Model.perkLaneInfo("PRK_BigGuns_WideSpread", "Big Guns 10: Wider arc.");
+    expect(wideSpread.reqLevel).toBe(10);
+    expect(wideSpread.skillId).toBe("30");
+    const healthy = Model.perkLaneInfo("PRK_Generic_Healthy", "+35 CON");
+    expect(healthy.laneKey).toBe("general");
+    const cyborg = Model.perkLaneInfo("PRK_CyborgTech", "Allows equipping Cyborg Tech utility items.");
+    expect(cyborg.laneKey).toBe("special");
+  });
 });

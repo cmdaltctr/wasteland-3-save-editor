@@ -760,6 +760,7 @@ const SimpleEditor = (() => {
         const did = setText(row, "level", String(nextVal));
         if (!did) return false;
         adjustSkillPoints(id, oldVal, nextVal, levelFrom(row));
+        syncPerkLaneSkill(id, parseInt(nextVal, 10) || 0);
         warning.refresh();
         return true;
       };
@@ -873,6 +874,22 @@ const SimpleEditor = (() => {
       otherSection);
   }
 
+  // Keeps perk lane blue highlighting synced in place when a skill bar is edited.
+  function syncPerkLaneSkill(skillId, level) {
+    const lane = root && root.querySelector(`.perk-lane[data-skill-id="${CSS.escape(String(skillId))}"]`);
+    if (!lane) return;
+    lane.classList.toggle("has-skill", level > 0);
+    const pill = lane.querySelector(".lane-skill-pill");
+    if (pill) {
+      pill.textContent = level > 0 ? `Skill Lv ${level}` : "Not learned";
+      pill.className = "pill lane-skill-pill" + (level > 0 ? " skill-match" : "");
+    }
+    for (const node of lane.querySelectorAll(".perk-node")) {
+      const req = parseInt(node.dataset.reqLevel, 10) || 0;
+      node.classList.toggle("eligible", level > 0 && level >= req);
+    }
+  }
+
   function renderPerks(pc) {
     const perkNames = node => children(child(node, "perks"), "perk").map(p => text(p, "perkname"));
     const perks = perkNames(pc);
@@ -982,7 +999,12 @@ const SimpleEditor = (() => {
     const allPrkCodes = [...new Set([
       ...allCodes.filter(c => c.startsWith("PRK_") && !Model.isDevCode(c)),
       ...normal,
-    ])].sort((a, b) => displayName(a).localeCompare(displayName(b)));
+    ])];
+
+    const skillLevels = new Map();
+    for (const s of children(child(pc, "skills"), "skill")) {
+      skillLevels.set(text(s, "skillId"), parseInt(text(s, "level"), 10) || 0);
+    }
 
     const perkOptions = allCodes
       .filter(c => c.startsWith("PRK_") && !perkSet.has(c) && !Model.isDevCode(c))
@@ -999,6 +1021,130 @@ const SimpleEditor = (() => {
         done(ability ? `Added ${displayName(code)} and its ability ${displayName(ability)}` : `Added ${displayName(code)}`);
       },
     });
+
+    // Group perks into horizontal skill lanes ordered by required skill level.
+    const laneMap = new Map();
+    for (const code of allPrkCodes) {
+      const entry = perkEntry(code);
+      const lane = Model.perkLaneInfo(code, entry.desc);
+      if (!laneMap.has(lane.laneKey)) {
+        laneMap.set(lane.laneKey, {
+          key: lane.laneKey,
+          label: lane.laneLabel,
+          skillId: lane.skillId,
+          items: [],
+        });
+      }
+      laneMap.get(lane.laneKey).items.push({ ...entry, ...lane });
+    }
+    const lanes = [...laneMap.values()];
+    for (const lane of lanes) {
+      lane.charLevel = lane.skillId ? (skillLevels.get(lane.skillId) || 0) : 0;
+      lane.items.sort((a, b) => (a.reqLevel - b.reqLevel) || a.name.localeCompare(b.name));
+    }
+    const laneRank = l => {
+      if (l.skillId && l.charLevel > 0) return 0;
+      if (l.key === "general") return 1;
+      if (l.skillId) return 2;
+      return 3;
+    };
+    lanes.sort((a, b) => (laneRank(a) - laneRank(b)) || (b.charLevel - a.charLevel) || a.label.localeCompare(b.label));
+
+    const perkFilterInput = el("input.trait-filter", {
+      type: "search",
+      value: traitFilter.PRK_ || "",
+      placeholder: "Filter perks by skill, name or effect…",
+      dataset: { key: "filter-PRK_" },
+    });
+
+    const laneRefs = [];
+    const lanesBox = el("div.perk-lanes");
+    for (const lane of lanes) {
+      const hasSkill = lane.skillId ? lane.charLevel > 0 : lane.key === "general";
+      const enabledInLane = lane.items.filter(it => perkSet.has(it.code)).length;
+      const skillInfo = lane.skillId ? codeInfo("SKL_" + lane.skillId) : null;
+
+      const track = el("div.perk-track");
+      const nodeItems = [];
+      lane.items.forEach((item, idx) => {
+        const on = perkSet.has(item.code);
+        const eligible = lane.skillId ? (lane.charLevel > 0 && lane.charLevel >= item.reqLevel) : lane.key === "general";
+        const img = item.img
+          ? el("span.trait-icon.perk-node-icon", el("img", { src: item.img, alt: "", loading: "lazy", onerror() { this.remove(); } }))
+          : el("span.trait-icon.perk-node-icon.empty", item.name.slice(0, 2).toUpperCase());
+
+        const cls = ["perk-node", "trait-card", on ? "on" : "", eligible ? "eligible" : ""].filter(Boolean).join(".");
+        const btn = el("button." + cls, {
+          type: "button",
+          "aria-pressed": String(on),
+          dataset: { key: "trait-" + item.code, code: item.code, reqLevel: String(item.reqLevel) },
+          title: item.code,
+          onclick: () => toggleTrait("PRK_", item.code),
+        },
+        el("div.perk-node-top",
+          img,
+          el("div.perk-node-head",
+            el("strong", item.name),
+            item.reqLevel > 0 ? el("span.req-badge", `Lv ${item.reqLevel}`) : null)),
+        item.cleanDesc ? el("span.trait-desc", item.cleanDesc) : el("span.code", item.code));
+
+        const searchStr = (lane.label + " " + item.name + " " + item.desc + " " + item.code).toLowerCase();
+        const arrow = idx > 0 && lane.skillId ? el("span.perk-arrow", { "aria-hidden": "true" }, "→") : null;
+        if (arrow) track.append(arrow);
+        track.append(btn);
+        nodeItems.push({ btn, arrow, searchStr });
+      });
+
+      const statusPill = lane.skillId
+        ? el("span.pill.lane-skill-pill" + (lane.charLevel > 0 ? ".skill-match" : ""), lane.charLevel > 0 ? `Skill Lv ${lane.charLevel}` : "Not learned")
+        : el("span.pill" + (lane.key === "general" ? ".skill-match" : ""), lane.key === "general" ? "Any build" : "Special");
+
+      const laneEl = el("div.perk-lane" + (hasSkill ? ".has-skill" : ""), {
+        dataset: { lane: lane.key, ...(lane.skillId ? { skillId: lane.skillId } : {}) },
+      },
+      el("div.perk-lane-head",
+        skillInfo ? statIcon(skillInfo, lane.label.slice(0, 2).toUpperCase(), "lane-icon") : null,
+        el("strong.lane-title", lane.label.toUpperCase()),
+        statusPill,
+        enabledInLane > 0 ? el("span.pill.ok", `${enabledInLane} enabled`) : null),
+      track);
+
+      lanesBox.append(laneEl);
+      laneRefs.push({ laneEl, nodeItems });
+    }
+
+    const noPerkMatch = el("p.muted.trait-empty", { hidden: true }, "No matching perks.");
+    const applyPerkFilter = () => {
+      const q = perkFilterInput.value.trim().toLowerCase();
+      traitFilter.PRK_ = perkFilterInput.value;
+      let totalShown = 0;
+      for (const { laneEl, nodeItems } of laneRefs) {
+        let shownInLane = 0;
+        for (const item of nodeItems) {
+          const hit = !q || item.searchStr.includes(q);
+          item.btn.hidden = !hit;
+          if (item.arrow) item.arrow.hidden = !hit || shownInLane === 0;
+          if (hit) shownInLane++;
+        }
+        laneEl.hidden = shownInLane === 0;
+        totalShown += shownInLane;
+      }
+      noPerkMatch.hidden = totalShown > 0;
+    };
+    perkFilterInput.addEventListener("input", applyPerkFilter);
+    applyPerkFilter();
+
+    const perkSection = el("div.trait-section", { dataset: { slot: "PRK_" } },
+      el("div.trait-head",
+        el("span.label", `Perks (${normal.length} enabled)`),
+        perkFilterInput),
+      activeTraitRows(normal, "PRK_", "No perks yet."),
+      picker,
+      el("div.perk-legend",
+        el("span.legend-item", el("span.swatch.blue"), "Matching character skill / level met"),
+        el("span.legend-item", el("span.swatch.green"), "Enabled"),
+        el("span.muted", "Any perk can still be clicked even without the skill.")),
+      el("div.perk-lanes-scroll", lanesBox, noPerkMatch));
 
     const opened = openedPc(pc);
     const openedPerks = new Set(opened ? perkNames(opened) : []);
@@ -1021,7 +1167,7 @@ const SimpleEditor = (() => {
       warning,
       traitGridSection("Backgrounds", "BCK_", bckCodes, activeBcks, "Filter backgrounds by name or bonus…", "No background selected."),
       traitGridSection("Quirks", "QRK_", qrkCodes, activeQrks, "Filter quirks by name, bonus or drawback…", "No quirk selected."),
-      traitGridSection("Perks", "PRK_", allPrkCodes, normal, "Filter perks by name, skill or effect…", "No perks yet.", picker));
+      perkSection);
   }
 
   function renderMutations(pc) {

@@ -435,6 +435,52 @@ const Model = (() => {
     PRK_WeirdScience_ConductiveBeams: "ABL_Hazard_ConductiveBeams",
   };
 
+  // Maps PRK_<Prefix>_* codes to their skill lane and required skill level.
+  const PERK_SKILL_LANES = {
+    AnimalWhisperer: { skillId: "210", label: "Animal Whisperer" },
+    ArmorModding: { skillId: "560", label: "Armor Modding" },
+    AutomaticWeapons: { skillId: "10", label: "Automatic Weapons" },
+    Barter: { skillId: "220", label: "Barter" },
+    BigGuns: { skillId: "30", label: "Big Guns" },
+    Brawling: { skillId: "40", label: "Brawling" },
+    Explosives: { skillId: "240", label: "Explosives" },
+    FirstAid: { skillId: "250", label: "First Aid" },
+    Leadership: { skillId: "260", label: "Leadership" },
+    Mechanics: { skillId: "280", label: "Mechanics" },
+    MeleeCombat: { skillId: "20", label: "Melee Combat" },
+    NerdStuff: { skillId: "230", label: "Nerd Stuff" },
+    SmallArms: { skillId: "60", label: "Small Arms" },
+    SneakyShit: { skillId: "550", label: "Sneaky Shit" },
+    SniperRifles: { skillId: "80", label: "Sniper Rifles" },
+    Survival: { skillId: "290", label: "Survival" },
+    ToasterRepair: { skillId: "310", label: "Toaster Repair" },
+    WeaponModding: { skillId: "320", label: "Weapon Modding" },
+    WeirdScience: { skillId: "330", label: "Weird Science" },
+  };
+
+  function perkLaneInfo(code, desc = "") {
+    const parts = (code || "").split("_");
+    const group = parts[1] || "";
+    const lane = PERK_SKILL_LANES[group];
+    const m = /^([A-Za-z ]+?)\s+(\d+):\s*(.*)$/.exec(desc || "");
+    if (lane) {
+      let cleanDesc = desc || "";
+      let reqLevel = 0;
+      if (m) {
+        reqLevel = parseInt(m[2], 10) || 0;
+        cleanDesc = m[3];
+      } else {
+        const plainPrefix = new RegExp("^" + lane.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ":\\s*", "i");
+        cleanDesc = cleanDesc.replace(plainPrefix, "");
+      }
+      return { laneKey: "skill:" + lane.skillId, laneLabel: lane.label, skillId: lane.skillId, reqLevel, cleanDesc };
+    }
+    if (group === "Generic") {
+      return { laneKey: "general", laneLabel: "General", skillId: null, reqLevel: 0, cleanDesc: desc || "" };
+    }
+    return { laneKey: "special", laneLabel: "Special & story rewards", skillId: null, reqLevel: 0, cleanDesc: desc || "" };
+  }
+
   function perkNodes(pc) { return children(child(pc, "perks"), "perk"); }
   function hasPerk(pc, code) { return perkNodes(pc).some(p => text(p, "perkname") === code); }
   function abilities(pc) { return children(child(pc, "abilities"), "ability"); }
@@ -1407,7 +1453,7 @@ const Model = (() => {
     pcs, rosterPcs, nonPartyCnpcs, allReservePcs, isCompanion, companionInfo, pcLocation, pcName, pcIdentity, pcPortrait, companionPortrait, companionRoster,
     addToSquad, moveToReserve, setAllAttributes, findSkill, setSkill,
     SKILL_RANK_COSTS, SKILL_CUMULATIVE_COSTS, skillPointCost, attributePointCost, spendAvailablePoints,
-    PERK_ABILITIES, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
+    PERK_ABILITIES, perkLaneInfo, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
     FOLLOWERS, followers, animalCompanions, followerInfo, followerPortrait, followerOwnerName, followerOwnerPc, followerRoster, addOrReviveFollower, reassignFollower, removeFollower,
     GEAR_SLOTS, slotLabel, equipped, equip, equipNew, unequip, outfitOptions,
