@@ -21,6 +21,8 @@ const SimpleEditor = (() => {
   let skillFilter = "";
   const traitFilter = { BCK_: "", QRK_: "", PRK_: "" };
   let pendingFocus = null;
+  let currentRenderedPc = null;
+  let lastScrolledPc = null;
   const openDetails = new Set();
   const collectionState = {};
   let unpaidPoints = new WeakMap();
@@ -215,13 +217,83 @@ const SimpleEditor = (() => {
       squad: renderSquad, pets: renderPets, inventory: renderInventory, kodiak: renderKodiak,
       collectibles: renderCollectibles, world: renderWorld,
     };
+    currentRenderedPc = null;
     const body = renderers[view]();
+
+    const samePc = view === "squad" && currentRenderedPc && currentRenderedPc === lastScrolledPc;
+    const savedScrolls = samePc ? captureTraitScrolls() : null;
+
     keepFocus(root, () => root.replaceChildren(overview, nav, body));
+
+    if (view === "squad" && currentRenderedPc) {
+      if (samePc) restoreTraitScrolls(savedScrolls);
+      else {
+        lastScrolledPc = currentRenderedPc;
+        scrollToActiveTraits();
+      }
+    } else {
+      lastScrolledPc = null;
+    }
 
     if (pendingFocus) {
       const target = root.querySelector(`[data-focus="${CSS.escape(pendingFocus)}"]`);
       pendingFocus = null;
       if (target) requestAnimationFrame(() => flash(target));
+    }
+  }
+
+  function captureTraitScrolls() {
+    const map = new Map();
+    if (!root) return map;
+    for (const sec of root.querySelectorAll(".trait-section[data-slot]")) {
+      const sc = sec.querySelector(".trait-scroll, .perk-lanes-scroll");
+      if (sc) map.set("v:" + sec.dataset.slot, sc.scrollTop);
+    }
+    for (const lane of root.querySelectorAll(".perk-lane[data-lane]")) {
+      const tr = lane.querySelector(".perk-track");
+      if (tr) map.set("h:" + lane.dataset.lane, tr.scrollLeft);
+    }
+    return map;
+  }
+
+  function restoreTraitScrolls(map) {
+    if (!root || !map) return;
+    for (const sec of root.querySelectorAll(".trait-section[data-slot]")) {
+      const sc = sec.querySelector(".trait-scroll, .perk-lanes-scroll");
+      if (sc && map.has("v:" + sec.dataset.slot)) sc.scrollTop = map.get("v:" + sec.dataset.slot);
+    }
+    for (const lane of root.querySelectorAll(".perk-lane[data-lane]")) {
+      const tr = lane.querySelector(".perk-track");
+      if (tr && map.has("h:" + lane.dataset.lane)) tr.scrollLeft = map.get("h:" + lane.dataset.lane);
+    }
+  }
+
+  // Scrolls inner trait containers to the first activated (.on) item without moving the page.
+  function scrollToActiveTraits() {
+    if (!root) return;
+    for (const box of root.querySelectorAll(".trait-scroll")) {
+      const firstOn = box.querySelector(".trait-card.on:not([hidden])");
+      if (!firstOn) continue;
+      const boxRect = box.getBoundingClientRect();
+      const itemRect = firstOn.getBoundingClientRect();
+      box.scrollTop = Math.max(0, box.scrollTop + itemRect.top - boxRect.top - 8);
+    }
+    const lanesBox = root.querySelector(".perk-lanes-scroll");
+    if (lanesBox) {
+      const firstPerk = lanesBox.querySelector(".perk-node.on:not([hidden])");
+      const firstLane = firstPerk && firstPerk.closest(".perk-lane");
+      if (firstLane) {
+        const boxRect = lanesBox.getBoundingClientRect();
+        const laneRect = firstLane.getBoundingClientRect();
+        lanesBox.scrollTop = Math.max(0, lanesBox.scrollTop + laneRect.top - boxRect.top - 8);
+      }
+      for (const track of lanesBox.querySelectorAll(".perk-track")) {
+        const firstOn = track.querySelector(".perk-node.on:not([hidden])");
+        if (!firstOn) continue;
+        const trackRect = track.getBoundingClientRect();
+        const itemRect = firstOn.getBoundingClientRect();
+        track.scrollLeft = Math.max(0, track.scrollLeft + itemRect.left - trackRect.left - 8);
+      }
     }
   }
 
@@ -340,6 +412,7 @@ const SimpleEditor = (() => {
     }
     const currentList = pools[selectedPool] || [];
     const current = currentList[selectedPc] || null;
+    currentRenderedPc = current;
     const compStateByPc = new Map(compRoster.entries.filter(e => e.pc).map(e => [e.pc, e.state]));
 
     const overCap = active.length > Model.GAME_PARTY_CAP
@@ -1853,6 +1926,7 @@ const SimpleEditor = (() => {
     flagFilter = ""; flagPage = 0;
     traitFilter.BCK_ = ""; traitFilter.QRK_ = ""; traitFilter.PRK_ = "";
     openDetails.clear();
+    lastScrolledPc = null;
     unpaidPoints = new WeakMap();
     for (const key in collectionState) delete collectionState[key];
   }

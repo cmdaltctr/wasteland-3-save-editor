@@ -653,6 +653,15 @@ export function endToEnd({ savePath }) {
     check(await page.locator(".perk-lane[data-skill-id='80'] .perk-node[data-req-level='10'].eligible").count() === 0, "Lv 10 not eligible yet");
     await page.click(".perk-lane[data-skill-id='80'] .perk-node[data-req-level='10']");
     check(await page.locator(".perk-lane[data-skill-id='80'] .perk-node[data-req-level='10'].on").count() === 1, "unmet perk still toggleable");
+    // Switching to Lucia (background Gunslinger / BCK_LuciaWesson) auto-scrolls Backgrounds box to show her active card.
+    await page.click(".pc-list button:has-text('Lucia Wesson')");
+    const bckScroll = await page.evaluate(() => {
+      const box = document.querySelector("[data-slot='BCK_'] .trait-scroll");
+      const on = box.querySelector(".trait-card.on");
+      const br = box.getBoundingClientRect(), ir = on.getBoundingClientRect();
+      return { scrollTop: box.scrollTop, visible: ir.top >= br.top - 2 && ir.bottom <= br.bottom + 2 };
+    });
+    check(bckScroll.scrollTop > 0 && bckScroll.visible, "auto-scrolled to Lucia's active background");
   });
 
   if (savePath) {
