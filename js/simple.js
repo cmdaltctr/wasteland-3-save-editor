@@ -23,6 +23,7 @@ const SimpleEditor = (() => {
   let pendingFocus = null;
   const openDetails = new Set();
   const collectionState = {};
+  let unpaidPoints = new WeakMap();
 
   const doc = () => App.save.doc;
   const save = () => doc().documentElement;
@@ -477,8 +478,33 @@ const SimpleEditor = (() => {
       el("p.hint", "Changing Level doesn't give any points. To change a build properly, give unspent points and spend them in game."));
   }
 
+  // Syncs both the card header badge and the Basics input when points are spent or refunded.
+  function syncPointsDisplay(kind, value) {
+    const str = String(value);
+    const badge = root && root.querySelector(`[data-points="${kind}"]`);
+    if (badge) badge.textContent = str;
+    const focusKey = kind === "attr" ? "attrpoints" : "skillpoints";
+    const box = root && root.querySelector(`[data-focus="${focusKey}"] input`);
+    if (box && box !== document.activeElement) box.showValue(str);
+  }
+
+  function formatCostPill(pill, cost, remaining) {
+    if (!cost) { pill.hidden = true; pill.textContent = ""; pill.className = "cost-pill"; return; }
+    const abs = Math.abs(cost);
+    const unit = abs === 1 ? "pt" : "pts";
+    if (cost > 0) {
+      const over = remaining > 0 && cost > remaining ? cost - remaining : 0;
+      pill.textContent = over ? `-${abs} ${unit} (${over} over)` : `-${abs} ${unit}`;
+      pill.className = "cost-pill " + (over ? "over" : "spend");
+    } else {
+      pill.textContent = `+${abs} ${unit}`;
+      pill.className = "cost-pill refund";
+    }
+    pill.hidden = false;
+  }
+
   // Clickable 10-segment Wasteland 3 style stat bar (slanted blue for attributes, orange for skills).
-  function segmentBar(initial, kind, label, onPick) {
+  function segmentBar(initial, kind, label, onPick, onHover) {
     let val = Math.max(0, Number(initial) || 0);
     const segs = [];
     const bar = el("div.wl-bar.wl-bar-" + kind, { role: "group", "aria-label": label });
@@ -486,9 +512,10 @@ const SimpleEditor = (() => {
       for (let i = 0; i < segs.length; i++) {
         const level = i + 1;
         segs[i].classList.toggle("filled", level <= val);
-        segs[i].classList.toggle("preview", hover > 0 && level <= hover);
+        segs[i].classList.toggle("seg-hover", hover > 0 && level <= hover);
         segs[i].setAttribute("aria-pressed", String(level <= val));
       }
+      if (onHover) onHover(hover, val);
     };
     for (let level = 1; level <= 10; level++) {
       const seg = el("button.wl-seg", {
@@ -519,8 +546,23 @@ const SimpleEditor = (() => {
 
   function renderAttributes(pc, name) {
     const capitalise = s => s[0].toUpperCase() + s.slice(1);
+    const opened = openedPc(pc);
+    const applyAttr = (a, nextVal) => {
+      const oldVal = parseInt(text(pc, a), 10) || 1;
+      const did = setText(pc, a, String(nextVal));
+      if (!did) return false;
+      const cost = Model.attributePointCost(oldVal, nextVal);
+      const maxFree = opened ? Model.attributePointCost(text(opened, a), oldVal) : undefined;
+      const res = Model.spendAvailablePoints(pc, "availableAttributePoints", cost, {
+        tracker: unpaidPoints, key: "attr:" + a, maxFree,
+      });
+      syncPointsDisplay("attr", res.remaining);
+      return true;
+    };
     const setAll = () => {
-      if (Model.setAllAttributes(pc, 10)) done(`Set all of ${name}'s attributes to 10`);
+      let n = 0;
+      for (const a of Model.ATTRIBUTES) if (applyAttr(a, 10)) n++;
+      if (n) done(`Set all of ${name}'s attributes to 10`);
     };
     const pts = text(pc, "availableAttributePoints") || "0";
 
@@ -528,23 +570,27 @@ const SimpleEditor = (() => {
       const label = capitalise(a);
       const info = codeInfo("ATTR_" + a);
       const cur = text(pc, a);
+      const costPill = el("span.cost-pill", { hidden: true });
       let bar;
       const made = numberInput(cur, v => {
-        const did = setText(pc, a, v);
+        const did = applyAttr(a, v);
         bar.setValue(v);
         return did;
       }, { min: 1, softMax: 10 });
       made.input.setAttribute("aria-label", label);
       bar = segmentBar(cur, "attr", label, level => {
-        if (setText(pc, a, String(level))) {
+        if (applyAttr(a, level)) {
           made.input.showValue(String(level));
           changed(made.input);
         }
+      }, (hover, currentVal) => {
+        const rem = parseInt(text(pc, "availableAttributePoints"), 10) || 0;
+        formatCostPill(costPill, hover ? Model.attributePointCost(currentVal, hover) : 0, rem);
       });
       return el("div.attr-row", { dataset: { attr: a } },
         statIcon(info, label.slice(0, 2).toUpperCase()),
         el("div.attr-label",
-          el("strong", label.toUpperCase()),
+          el("div.stat-name-line", el("strong", label.toUpperCase()), costPill),
           info && info.desc ? el("span.stat-desc", info.desc) : null),
         bar,
         el("div.stat-num", made.input, ...made.notes));
@@ -670,9 +716,23 @@ const SimpleEditor = (() => {
     const levelFrom = row => (openedSkill(row) ? +text(openedSkill(row), "level") : 0);
     const raised = () => (opened ? rows.filter(row => row.parentNode && +text(row, "level") > levelFrom(row)) : []);
 
+    const adjustSkillPoints = (id, oldVal, nextVal, baseLevel) => {
+      const cost = Model.skillPointCost(oldVal, nextVal);
+      const maxFree = opened ? Model.skillPointCost(baseLevel, oldVal) : undefined;
+      const res = Model.spendAvailablePoints(pc, "availableSkillPoints", cost, {
+        tracker: unpaidPoints, key: "skill:" + id, maxFree,
+      });
+      syncPointsDisplay("skill", res.remaining);
+      return res;
+    };
+
     const putBack = () => {
       for (const row of raised()) {
-        if (openedSkill(row)) setText(row, "level", String(levelFrom(row)));
+        const id = skillId(row);
+        const curLevel = parseInt(text(row, "level"), 10) || 0;
+        const targetLevel = levelFrom(row);
+        adjustSkillPoints(id, curLevel, targetLevel, targetLevel);
+        if (openedSkill(row)) setText(row, "level", String(targetLevel));
         else row.remove();
       }
       done("Skill levels put back. Add skill points here and spend them in game.");
@@ -693,29 +753,45 @@ const SimpleEditor = (() => {
       const name = skillName(row);
       const info = codeInfo("SKL_" + id);
       const cur = text(row, "level");
+      const costPill = el("span.cost-pill", { hidden: true });
       let bar;
-      const made = numberInput(cur, v => {
-        const did = setText(row, "level", v);
-        bar.setValue(v);
+      const applySkill = nextVal => {
+        const oldVal = parseInt(text(row, "level"), 10) || 0;
+        const did = setText(row, "level", String(nextVal));
+        if (!did) return false;
+        adjustSkillPoints(id, oldVal, nextVal, levelFrom(row));
         warning.refresh();
+        return true;
+      };
+      const made = numberInput(cur, v => {
+        const did = applySkill(v);
+        bar.setValue(v);
         return did;
       }, { min: 0, softMax: 10 });
       made.input.setAttribute("aria-label", name + " level");
       bar = segmentBar(cur, "skill", name, level => {
-        if (setText(row, "level", String(level))) {
+        if (applySkill(level)) {
           made.input.showValue(String(level));
-          warning.refresh();
           changed(made.input);
         }
+      }, (hover, currentVal) => {
+        const rem = parseInt(text(pc, "availableSkillPoints"), 10) || 0;
+        formatCostPill(costPill, hover ? Model.skillPointCost(currentVal, hover) : 0, rem);
       });
+      const removeSkill = () => {
+        const oldVal = parseInt(text(row, "level"), 10) || 0;
+        const res = adjustSkillPoints(id, oldVal, 0, levelFrom(row));
+        row.remove();
+        done(res.refunded ? `Removed ${name} (+${res.refunded} skill ${res.refunded === 1 ? "pt" : "pts"})` : "Removed " + name);
+      };
       return el("div.row.skill-row", { dataset: { skillId: id } },
         el("div.skill-top",
           statIcon(info, name.slice(0, 2).toUpperCase()),
           el("span.grow",
-            el("strong.skill-title", name.toUpperCase()),
+            el("div.stat-name-line", el("strong.skill-title", name.toUpperCase()), costPill),
             info && info.desc ? el("span.stat-desc", info.desc) : el("span.code", "skill id " + id)),
           el("div.stat-num", made.input, ...made.notes),
-          el("button.icon", { type: "button", title: "Remove " + name, onclick: () => { row.remove(); done("Removed " + name); } }, "✕")),
+          el("button.icon", { type: "button", title: "Remove " + name, onclick: removeSkill }, "✕")),
         bar);
     });
 
@@ -739,8 +815,13 @@ const SimpleEditor = (() => {
         const btn = el("button.trait-card", {
           type: "button",
           dataset: { key: "add-skill-" + id, skillId: id },
-          title: `Add ${name} at level 1`,
-          onclick: () => { Model.setSkill(pc, id, 1); done(`Added ${name} (level 1)`); },
+          title: `Add ${name} at level 1 (costs 1 skill point)`,
+          onclick: () => {
+            Model.setSkill(pc, id, 1);
+            const base = opened && Model.findSkill(opened, id) ? +text(Model.findSkill(opened, id), "level") : 0;
+            const res = adjustSkillPoints(id, 0, 1, base);
+            done(res.spent ? `Added ${name} (level 1, -1 skill pt)` : `Added ${name} (level 1)`);
+          },
         },
         statIcon(info, name.slice(0, 2).toUpperCase(), "trait-icon"),
         el("span.trait-body",
@@ -784,8 +865,8 @@ const SimpleEditor = (() => {
 
     return el("section.card.stat-card", { dataset: { section: "Skills" } },
       head,
-      el("p.hint", "Raising a skill here doesn't unlock its recipes or perk slots. Giving skill points in ",
-        toSection("Basics", "Basics", "skillpoints"), " and spending them in game does."),
+      el("p.hint", "Raising a skill here deducts skill points using game costs (ranks 1-3 = 1 pt, 4-5 = 2 pts, 6-7 = 3 pts, 8 = 4 pts, 9 = 5 pts, 10 = 6 pts) and lowering refunds them. Raising a skill here doesn't unlock its recipes or perk slots; give skill points in ",
+        toSection("Basics", "Basics", "skillpoints"), " and spend them in game for those."),
       warning.box,
       el("div.learned-head", el("span.label", `Learned skills (${rows.length})`)),
       rows.length ? el("div.rows.skill-rows", learnedRows) : el("p.muted", "No skills yet. Click any skill below to learn it."),
@@ -1625,6 +1706,7 @@ const SimpleEditor = (() => {
     flagFilter = ""; flagPage = 0;
     traitFilter.BCK_ = ""; traitFilter.QRK_ = ""; traitFilter.PRK_ = "";
     openDetails.clear();
+    unpaidPoints = new WeakMap();
     for (const key in collectionState) delete collectionState[key];
   }
 

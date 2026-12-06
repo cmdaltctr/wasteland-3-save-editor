@@ -620,6 +620,25 @@ export function endToEnd({ savePath }) {
     check(out.xml.includes("<skillId>280</skillId><level>5</level>"), "mechanics saved at level 5");
   });
 
+  test("deducts and refunds attribute and tiered skill points live", async page => {
+    await openFixture(page);
+    await page.fill("[data-focus=attrpoints] input", "3");
+    await page.fill("[data-focus=skillpoints] input", "10");
+    // Coordination starts at 4 -> raise to 6 (costs 2) -> 1 attribute point left.
+    await page.click(".attr-row[data-attr='coordination'] .wl-seg[aria-label='Coordination 6']");
+    equal(await page.textContent("[data-points='attr']"), "1", "attribute badge decremented");
+    equal(await page.inputValue("[data-focus=attrpoints] input"), "1", "Basics attribute points synced");
+    // Sniper Rifles starts at 7 -> raise to 8 (costs 4) -> 6 skill points left; raise to 9 (costs 5) -> 1 left.
+    await page.click(".skill-row[data-skill-id='80'] .wl-seg[aria-label='Sniper Rifles 8']");
+    equal(await page.textContent("[data-points='skill']"), "6", "rank 8 cost 4 skill points");
+    await page.click(".skill-row[data-skill-id='80'] .wl-seg[aria-label='Sniper Rifles 9']");
+    equal(await page.textContent("[data-points='skill']"), "1", "rank 9 cost 5 skill points");
+    // Lower back 9 -> 7 refunds 5 + 4 = 9 -> back to 10.
+    await page.click(".skill-row[data-skill-id='80'] .wl-seg[aria-label='Sniper Rifles 7']");
+    equal(await page.textContent("[data-points='skill']"), "10", "lowering refunded 9 skill points");
+    equal(await page.inputValue("[data-focus=skillpoints] input"), "10", "Basics skill points synced");
+  });
+
   if (savePath) {
     test(`edits ${savePath} without touching anything else`, async page => {
       const bytes = fs.readFileSync(savePath);

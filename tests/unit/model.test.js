@@ -737,3 +737,41 @@ describe("Pets & followers", () => {
     expect(labels.some(l => l.includes("Major Tomcat"))).toBeTruthy();
   });
 });
+
+describe("Attribute and skill point costs", () => {
+  beforeEach(() => { d = Fixtures.doc(); });
+
+  it("uses Wasteland 3 tiered skill costs (1,1,1,2,2,3,3,4,5,6 = 28 total)", () => {
+    const expected = [1, 1, 1, 2, 2, 3, 3, 4, 5, 6];
+    for (let r = 1; r <= 10; r++) expect(Model.skillPointCost(r - 1, r)).toBe(expected[r - 1]);
+    expect(Model.skillPointCost(0, 10)).toBe(28);
+    expect(Model.skillPointCost(3, 6)).toBe(7); // 2 + 2 + 3
+    expect(Model.skillPointCost(10, 7)).toBe(-15); // -(4 + 5 + 6)
+    expect(Model.attributePointCost(3, 7)).toBe(4);
+    expect(Model.attributePointCost(6, 4)).toBe(-2);
+  });
+
+  it("spends available points, refunds on lower, and avoids fake free points", () => {
+    const pc = pcAt(0);
+    const tracker = new WeakMap();
+    setText(pc, "availableSkillPoints", "5");
+
+    // Raise 0 -> 4 costs 1+1+1+2 = 5 -> 0 remaining.
+    const r1 = Model.spendAvailablePoints(pc, "availableSkillPoints", Model.skillPointCost(0, 4), { tracker, key: "skill:280" });
+    expect(r1).toEqual({ remaining: 0, spent: 5, over: 0, refunded: 0 });
+    expect(text(pc, "availableSkillPoints")).toBe("0");
+
+    // Raise 4 -> 6 costs 2+3 = 5 over budget -> stays 0, tracked as unpaid.
+    const r2 = Model.spendAvailablePoints(pc, "availableSkillPoints", Model.skillPointCost(4, 6), { tracker, key: "skill:280" });
+    expect(r2).toEqual({ remaining: 0, spent: 0, over: 5, refunded: 0 });
+
+    // Lower 6 -> 4 refunds 5, all absorbed by unpaid -> still 0 (no conjured points).
+    const r3 = Model.spendAvailablePoints(pc, "availableSkillPoints", Model.skillPointCost(6, 4), { tracker, key: "skill:280" });
+    expect(r3).toEqual({ remaining: 0, spent: 0, over: 0, refunded: 0 });
+
+    // Lower 4 -> 2 refunds 2+1 = 3 real points back to availableSkillPoints.
+    const r4 = Model.spendAvailablePoints(pc, "availableSkillPoints", Model.skillPointCost(4, 2), { tracker, key: "skill:280" });
+    expect(r4).toEqual({ remaining: 3, spent: 0, over: 0, refunded: 3 });
+    expect(text(pc, "availableSkillPoints")).toBe("3");
+  });
+});

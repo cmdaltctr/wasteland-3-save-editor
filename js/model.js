@@ -338,6 +338,63 @@ const Model = (() => {
     ensure(rootOf(doc), "rosterpcs").append(pc);
     return { pc, destination: "rosterpcs", count: pcs(doc).length };
   }
+  // Wasteland 3 point costs: attributes cost 1 point per rank (1..10);
+  // skills cost 1,1,1, 2,2, 3,3, 4, 5, 6 per rank (28 total for rank 10).
+  const SKILL_RANK_COSTS = [0, 1, 1, 1, 2, 2, 3, 3, 4, 5, 6];
+  const SKILL_CUMULATIVE_COSTS = [0, 1, 2, 3, 5, 7, 10, 13, 17, 22, 28];
+
+  function skillPointCost(fromLevel, toLevel) {
+    const a = Math.min(10, Math.max(0, Math.trunc(Number(fromLevel) || 0)));
+    const b = Math.min(10, Math.max(0, Math.trunc(Number(toLevel) || 0)));
+    return SKILL_CUMULATIVE_COSTS[b] - SKILL_CUMULATIVE_COSTS[a];
+  }
+  function attributePointCost(fromLevel, toLevel) {
+    const a = Math.min(10, Math.max(1, Math.trunc(Number(fromLevel) || 1)));
+    const b = Math.min(10, Math.max(1, Math.trunc(Number(toLevel) || 1)));
+    return b - a;
+  }
+
+  // Deducts or refunds availableAttributePoints / availableSkillPoints when a
+  // stat changes. If a stat is raised beyond available points, unpaid points
+  // are tracked per (pc, statKey) so lowering it back does not conjure extra
+  // points, while lowering a pre-existing stat still refunds real points.
+  function spendAvailablePoints(pc, tag, cost, opts = {}) {
+    const avail = Math.max(0, parseInt(text(pc, tag), 10) || 0);
+    if (!cost) return { remaining: avail, spent: 0, over: 0, refunded: 0 };
+
+    const tracker = opts.tracker;
+    const key = opts.key;
+    const getFree = () => {
+      if (!tracker || !key) return 0;
+      const map = tracker.get(pc);
+      const raw = map ? (map.get(key) || 0) : 0;
+      return opts.maxFree !== undefined ? Math.min(raw, Math.max(0, opts.maxFree)) : raw;
+    };
+    const setFree = n => {
+      if (!tracker || !key) return;
+      let map = tracker.get(pc);
+      if (!map) { map = new Map(); tracker.set(pc, map); }
+      if (n > 0) map.set(key, n); else map.delete(key);
+    };
+
+    if (cost > 0) {
+      const spent = Math.min(avail, cost);
+      const over = cost - spent;
+      if (over > 0) setFree(getFree() + over);
+      const remaining = avail - spent;
+      if (spent > 0) setText(pc, tag, String(remaining));
+      return { remaining, spent, over, refunded: 0 };
+    }
+    const back = -cost;
+    const free = getFree();
+    const absorbed = Math.min(free, back);
+    if (absorbed > 0) setFree(free - absorbed);
+    const refunded = back - absorbed;
+    const remaining = Math.min(INT_MAX, avail + refunded);
+    if (refunded > 0) setText(pc, tag, String(remaining));
+    return { remaining, spent: 0, over: 0, refunded };
+  }
+
   function setAllAttributes(pc, value) {
     let n = 0;
     for (const a of ATTRIBUTES) if (setText(pc, a, value)) n++;
@@ -1349,6 +1406,7 @@ const Model = (() => {
     ATTRIBUTES, SKILLS, COMBAT_SHOOTING, GAME_PARTY_CAP, COMPANIONS,
     pcs, rosterPcs, nonPartyCnpcs, allReservePcs, isCompanion, companionInfo, pcLocation, pcName, pcIdentity, pcPortrait, companionPortrait, companionRoster,
     addToSquad, moveToReserve, setAllAttributes, findSkill, setSkill,
+    SKILL_RANK_COSTS, SKILL_CUMULATIVE_COSTS, skillPointCost, attributePointCost, spendAvailablePoints,
     PERK_ABILITIES, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
     FOLLOWERS, followers, animalCompanions, followerInfo, followerPortrait, followerOwnerName, followerOwnerPc, followerRoster, addOrReviveFollower, reassignFollower, removeFollower,
