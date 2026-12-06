@@ -920,7 +920,7 @@ const Model = (() => {
   function modInfo(modCode) {
     const m = MOD_CODE.exec(modCode);
     if (!m) return null;
-    return m[3] ? { group: m[3], type: m[3] } : { group: m[1], type: m[1] + "_" + m[2] };
+    return m[3] ? { group: m[3], type: m[3], slot: m[3] } : { group: m[1], type: m[1] + "_" + m[2], slot: m[2] };
   }
   function modFits(itemCode, modCode) {
     const info = modInfo(modCode);
@@ -1470,7 +1470,7 @@ const Model = (() => {
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
     FOLLOWERS, followers, animalCompanions, followerInfo, followerPortrait, followerOwnerName, followerOwnerPc, followerRoster, addOrReviveFollower, reassignFollower, removeFollower,
     GEAR_SLOTS, slotLabel, equipped, equip, equipNew, unequip, outfitOptions,
-    modFits, modOptions, itemMods, addMod, addModFromInventory, removeMod,
+    modInfo, modFits, modOptions, itemMods, addMod, addModFromInventory, removeMod,
     vehicleSlot, setVehiclePart, cars, carName,
     COLLECTIONS, collection, getCollection, addToCollection, removeFromCollection, missingFromCollection, collectionFor,
     isOutfitItem, unlockOutfit, outfitSets, outfitSetKey, outfitSetForItem,

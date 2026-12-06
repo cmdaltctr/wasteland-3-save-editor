@@ -572,6 +572,31 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; cursor: poin
 .pc-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .slot-label { width: 150px; flex: none; color: var(--muted); font-size: 12.5px; }
 .thumb-empty { width: 44px; height: 44px; flex: none; border: 1px dashed var(--line); border-radius: 6px; }
+.row.has-mods { flex-direction: column; align-items: stretch; gap: 8px; }
+.row-main { display: flex; align-items: center; gap: 10px; width: 100%; }
+.row-btns { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
+.mod-cards { display: flex; flex-wrap: wrap; gap: 8px; }
+.mod-cards-indented { padding-left: 160px; }
+.mod-mini-card {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 8px; max-width: 100%;
+  background: #15171b; border: 1px solid #343942; border-radius: 8px;
+  box-shadow: inset 3px 0 0 #d49b3d;
+}
+.mod-mini-card button.thumb { width: 30px; height: 30px; border-radius: 5px; }
+.mod-mini-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mod-mini-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mod-mini-top strong { font-size: 12.5px; color: var(--text); }
+.mod-tag {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 99px;
+  font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  background: #2a2414; border: 1px solid #6b5520; color: #f0d9a0;
+}
+.mod-mini-card .code { font-size: 11px; }
+@media (max-width: 1040px) {
+  .row-main { flex-wrap: wrap; }
+  .row-main .grow { min-width: 180px; }
+  .mod-cards-indented { padding-left: 0; }
+}
 .toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 8px 0 14px; }
 .toggle { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--bg); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; font: inherit; }
 .toggle strong { color: var(--text); font-size: 13px; }

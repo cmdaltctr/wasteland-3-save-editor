@@ -242,7 +242,10 @@ describe("Weapon and armour mods", () => {
     expect(Model.itemMods(Model.makeItem(d, SNIPER))).toEqual([]);
   });
 
-  it("checks whether a mod fits an item", () => {
+  it("checks whether a mod fits an item and reads its slot info", () => {
+    expect(Model.modInfo("ITM_WeaponMod_Ranged_Scope_Tier1-1")).toEqual({ group: "Ranged", type: "Ranged_Scope", slot: "Scope" });
+    expect(Model.modInfo("ITM_ArmorMod_Helmet_Tier1-1_GlancePlates")).toEqual({ group: "Helmet", type: "Helmet", slot: "Helmet" });
+    expect(Model.modInfo("ITM_Scrap")).toBe(null);
     expect(Model.modFits(SNIPER, "ITM_WeaponMod_Ranged_Scope_Tier1-1")).toBeTruthy();
     expect(Model.modFits(SNIPER, "ITM_WeaponMod_Melee_Grip_Tier1-1")).toBeFalsy();
     expect(Model.modFits(HELMET, "ITM_ArmorMod_Helmet_Tier1-1_GlancePlates")).toBeTruthy();

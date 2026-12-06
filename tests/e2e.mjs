@@ -255,6 +255,9 @@ export function endToEnd({ savePath }) {
 
   test("equips a helmet from the inventory", async page => {
     await openFixture(page);
+    const tabs = await page.locator(".subtabs button").allTextContents();
+    check(tabs.indexOf("Equipment") === tabs.indexOf("Inventory") + 1 && tabs.indexOf("Kodiak") === tabs.indexOf("Equipment") + 1, "Equipment tab sits between Inventory and Kodiak");
+    await page.click(".subtabs button[data-key='view-equipment']");
     await page.click(".row:has(.slot-label:text('Helmet')) button:has-text('Equip')");
     await page.fill(".modal .picker input", "helmet");
     await page.keyboard.press("Enter");
@@ -264,6 +267,7 @@ export function endToEnd({ savePath }) {
 
   test("equips something that isn't in the inventory yet", async page => {
     await openFixture(page);
+    await page.click(".subtabs button[data-key='view-equipment']");
     await page.click(".row:has(.slot-label:text('Primary weapon')) button:has-text('Change')");
     await page.fill(".modal .picker input", "ITM_Equip_Weapon_SniperRifle_Tier1-1_SlagSniper");
     await page.keyboard.press("Enter");
@@ -274,6 +278,8 @@ export function endToEnd({ savePath }) {
 
   test("adds and removes weapon mods", async page => {
     await openFixture(page);
+    await page.click(".subtabs button[data-key='view-equipment']");
+    check((await page.textContent(".row:has(.slot-label:text('Primary weapon')) .mod-mini-card")).includes("Mod · Barrel"), "installed mod shown as mini-card");
     const mods = ".row:has(.slot-label:text('Primary weapon')) button:has-text('Mods')";
     await page.click(mods);
     await page.fill(".modal .picker input", "ITM_WeaponMod_Ranged_Scope_Tier1-1");
@@ -287,6 +293,7 @@ export function endToEnd({ savePath }) {
 
   test("fits a mod from inventory and returns replaced mod to inventory", async page => {
     await openFixture(page);
+    await page.click(".subtabs button[data-key='view-equipment']");
     const mods = ".row:has(.slot-label:text('Primary weapon')) button:has-text('Mods')";
     await page.click(mods);
     await page.click(".modal .row:has-text('ITM_WeaponMod_Ranged_Barrel_Tier2-3') button[title=Remove]");

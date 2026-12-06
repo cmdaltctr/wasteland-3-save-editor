@@ -15,6 +15,7 @@ const QuickSearch = (() => {
       const name = Model.pcName(pc, i);
       out.push(
         jumpTo(name, "Squad member", { view: "squad", pool: "active", pc: i }, "character ranger"),
+        jumpTo(`${name}: equipment`, "Equipment", { view: "equipment", pool: "active", pc: i }, "weapons armor armour gear mods"),
         jumpTo(`${name}: unspent skill points`, "Squad", { view: "squad", pool: "active", pc: i, focus: "skillpoints" }),
         jumpTo(`${name}: unspent attribute points`, "Squad", { view: "squad", pool: "active", pc: i, focus: "attrpoints" }));
     });
@@ -27,6 +28,7 @@ const QuickSearch = (() => {
     out.push(
       jumpTo("Pets & followers", "Squad", { view: "pets" }, "major tomcat polly animal companion revive dead"),
       jumpTo("Shared inventory", "Inventory", { view: "inventory" }, "items stash"),
+      jumpTo("Equipment", "Equipment", { view: "equipment" }, "weapons armor armour gear mods outfit"),
       jumpTo("Kodiak", "Vehicle", { view: "kodiak" }, "car vehicle turret"),
       ...Model.COLLECTIONS.map(def => jumpTo(def.label, "Collectibles", { view: "collectibles", open: "col-" + def.key, focus: "col-" + def.key })),
       ...Model.reputations(doc).map(r => jumpTo(`Reputation: ${r.label}`, "World & story", { view: "world", focus: r.k }, "faction")),

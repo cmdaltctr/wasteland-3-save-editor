@@ -9,6 +9,7 @@ const SimpleEditor = (() => {
     ["squad", "Squad"],
     ["pets", "Pets & followers"],
     ["inventory", "Inventory"],
+    ["equipment", "Equipment"],
     ["kodiak", "Kodiak"],
     ["collectibles", "Collectibles"],
     ["world", "World & story"],
@@ -214,7 +215,7 @@ const SimpleEditor = (() => {
     }, label)));
 
     const renderers = {
-      squad: renderSquad, pets: renderPets, inventory: renderInventory, kodiak: renderKodiak,
+      squad: renderSquad, pets: renderPets, inventory: renderInventory, equipment: renderEquipmentTab, kodiak: renderKodiak,
       collectibles: renderCollectibles, world: renderWorld,
     };
     currentRenderedPc = null;
@@ -396,7 +397,7 @@ const SimpleEditor = (() => {
     return box;
   }
 
-  function renderSquad() {
+  function squadState() {
     const d = doc();
     const active = Model.pcs(d);
     const roster = Model.rosterPcs(d);
@@ -410,16 +411,16 @@ const SimpleEditor = (() => {
       else if (cnpcs.length) { selectedPool = "cnpc"; selectedPc = 0; }
       else { selectedPool = "active"; selectedPc = 0; }
     }
-    const currentList = pools[selectedPool] || [];
-    const current = currentList[selectedPc] || null;
-    currentRenderedPc = current;
+    const current = (pools[selectedPool] || [])[selectedPc] || null;
     const compStateByPc = new Map(compRoster.entries.filter(e => e.pc).map(e => [e.pc, e.state]));
+    const reserveItems = [
+      ...roster.map((pc, i) => ({ pc, pool: "roster", i, kind: "Ranger" })),
+      ...cnpcs.map((pc, i) => ({ pc, pool: "cnpc", i, kind: compStateByPc.get(pc) === "left" ? "Left party" : "Companion" })),
+    ];
+    return { active, roster, cnpcs, compRoster, current, compStateByPc, reserveItems };
+  }
 
-    const overCap = active.length > Model.GAME_PARTY_CAP
-      ? caution(`Active squad has ${active.length} members (normal cap is ${Model.GAME_PARTY_CAP}).`,
-        "Avoid opening Manage Squad in game (it forces you down to 6), and move extra members back to Ranger HQ before Steeltown DLC cutscenes if one stalls.")
-      : null;
-
+  function renderSquadSide({ active, reserveItems, compRoster }, { rosterControls = true } = {}) {
     const list = el("div.pc-list", active.map((pc, i) => el("button", {
       type: "button", class: selectedPool === "active" && i === selectedPc ? "active" : "", dataset: { key: "pc-" + i },
       onclick: () => { selectedPool = "active"; selectedPc = i; render(); },
@@ -429,10 +430,6 @@ const SimpleEditor = (() => {
       el("strong", Model.pcName(pc, i)),
       el("span.muted.pc-level", "Level " + text(pc, "level"))))));
 
-    const reserveItems = [
-      ...roster.map((pc, i) => ({ pc, pool: "roster", i, kind: "Ranger" })),
-      ...cnpcs.map((pc, i) => ({ pc, pool: "cnpc", i, kind: compStateByPc.get(pc) === "left" ? "Left party" : "Companion" })),
-    ];
     const reserveSection = el("div.reserve-section",
       el("div.side-head", el("span.label", `At Ranger HQ (${reserveItems.length})`)),
       reserveItems.length
@@ -449,25 +446,38 @@ const SimpleEditor = (() => {
               el("span.pc-meta",
                 el("strong", name),
                 el("span.muted.pc-level", `Level ${text(item.pc, "level")} · ${item.kind}`))),
-              el("button.btn.small", {
+              rosterControls ? el("button.btn.small", {
                 type: "button",
                 title: left ? `Re-add ${name} to active squad` : `Add ${name} to active squad`,
                 onclick: () => movePcToSquad(item.pc),
-              }, left ? "Re-add" : "+ Squad"));
+              }, left ? "Re-add" : "+ Squad") : null);
           }))
         : el("p.hint", "No Rangers or companions waiting at Ranger HQ."));
 
-    const side = el("div.squad-side",
+    return el("div.squad-side",
       el("div.side-head",
         el("span.label", `Active squad (${active.length} / ${Model.GAME_PARTY_CAP})`),
         active.length > Model.GAME_PARTY_CAP ? el("span.pill.warn", "Over cap") : null),
       list,
-      el("button.btn.small.import-new", {
+      rosterControls ? el("button.btn.small.import-new", {
         type: "button",
         dataset: { key: "add-from-hq" },
         onclick: () => openAddFromHqModal(reserveItems, compRoster),
-      }, "+ Add from HQ"),
+      }, "+ Add from HQ") : null,
       reserveSection);
+  }
+
+  function renderSquad() {
+    const state = squadState();
+    const { active, compRoster, current, compStateByPc } = state;
+    currentRenderedPc = current;
+
+    const overCap = active.length > Model.GAME_PARTY_CAP
+      ? caution(`Active squad has ${active.length} members (normal cap is ${Model.GAME_PARTY_CAP}).`,
+        "Avoid opening Manage Squad in game (it forces you down to 6), and move extra members back to Ranger HQ before Steeltown DLC cutscenes if one stalls.")
+      : null;
+
+    const side = renderSquadSide(state, { rosterControls: true });
 
     return el("div.squad-wrap",
       overCap,
@@ -475,6 +485,29 @@ const SimpleEditor = (() => {
       current
         ? el("div.squad", side, renderPc(current, selectedPc, selectedPool, active.length, compStateByPc.get(current)))
         : el("p.muted", "No squad members found in this save."));
+  }
+
+  function renderEquipmentTab() {
+    const state = squadState();
+    const { current, compStateByPc } = state;
+    if (!current) return el("p.muted", "No squad members found in this save.");
+    const name = Model.pcName(current, selectedPc);
+    const portrait = Model.pcPortrait(current);
+    const comp = Model.companionInfo(current);
+    const inSquad = selectedPool === "active";
+    const compState = compStateByPc.get(current);
+    const statusText = inSquad ? "Active squad" : compState === "left" ? "Left party" : "At Ranger HQ";
+    const statusCls = inSquad ? "pill ok" : compState === "left" ? "pill warn" : "pill";
+    const head = el("div.pc-head",
+      portraitEl(portrait, name, { size: "md" }),
+      el("div.pc-title",
+        el("div.pc-name-row",
+          el("h2", name),
+          el("span." + statusCls.replace(/ /g, "."), statusText)),
+        el("span.muted", comp ? `Story companion · ${comp.where}` : `Level ${text(current, "level")} · Ranger`)));
+    return el("div.squad",
+      renderSquadSide(state, { rosterControls: false }),
+      el("div.pc-detail", head, renderEquipment(current)));
   }
 
   function renderPc(pc, i, pool, activeCount, compState) {
@@ -511,7 +544,7 @@ const SimpleEditor = (() => {
 
     return el("div.pc-detail",
       head, renderBasics(pc), renderAttributes(pc, name), renderSkills(pc), renderPerks(pc),
-      renderMutations(pc), renderEquipment(pc), renderAbilities(pc));
+      renderMutations(pc), renderAbilities(pc));
   }
 
   function renderBasics(pc) {
@@ -1422,15 +1455,25 @@ const SimpleEditor = (() => {
       }));
   }
 
+  function modMiniCard(modCode) {
+    const name = displayName(modCode);
+    const info = Model.modInfo(modCode);
+    return el("div.mod-mini-card", { title: modCode },
+      wikiThumb(name),
+      el("span.mod-mini-body",
+        el("span.mod-mini-top",
+          el("span.mod-tag", info ? `Mod · ${info.slot}` : "Mod"),
+          el("strong", name)),
+        el("span.code", modCode)));
+  }
+
   function itemLine(item) {
     const code = text(item, "templateName");
-    const mods = children(child(item, "mods"), "mod").map(m => displayName(m.textContent));
     return [
       wikiThumb(displayName(code)),
       el("span.grow",
         el("span", el("strong", displayName(code)), " ", wikiLink(displayName(code))),
-        el("span.code", code),
-        mods.length ? el("span.hint", "Mods: " + mods.join(", ")) : null),
+        el("span.code", code)),
     ];
   }
 
@@ -1522,12 +1565,16 @@ const SimpleEditor = (() => {
           });
       };
       const unequip = () => { Model.unequip(pc, def.slot); done("Moved to inventory"); };
-      return el("div.row",
-        el("span.slot-label", def.label),
-        ...(item ? itemLine(item) : [el("span.thumb-empty"), el("span.grow.muted", "Empty")]),
-        el("button.btn", { type: "button", dataset: { key: "equip-" + def.slot }, onclick: choose }, item ? "Change…" : "Equip…"),
-        item ? modsButton(item) : null,
-        item ? el("button.btn", { type: "button", dataset: { key: "unequip-" + def.slot }, onclick: unequip }, "Unequip") : null);
+      const mods = item ? Model.itemMods(item) : [];
+      return el("div.row" + (mods.length ? ".has-mods" : ""),
+        el("div.row-main",
+          el("span.slot-label", def.label),
+          ...(item ? itemLine(item) : [el("span.thumb-empty"), el("span.grow.muted", "Empty")]),
+          el("div.row-btns",
+            el("button.btn", { type: "button", dataset: { key: "equip-" + def.slot }, onclick: choose }, item ? "Change…" : "Equip…"),
+            item ? modsButton(item) : null,
+            item ? el("button.btn", { type: "button", dataset: { key: "unequip-" + def.slot }, onclick: unequip }, "Unequip") : null)),
+        mods.length ? el("div.mod-cards.mod-cards-indented", mods.map(modMiniCard)) : null);
     });
 
     const gearSlots = new Set(Model.GEAR_SLOTS.map(d => String(d.slot)));
@@ -1637,13 +1684,16 @@ const SimpleEditor = (() => {
       const quantity = Model.isStackable(code) ? numField("Qty", item, "quantity", { min: 1, after: afterQty })
         : qty === "1" ? el("span.field.muted", { title: "Doesn't stack. Each one is a separate item." }, "×1")
         : el("button.btn.small", { type: "button", title: "This doesn't stack in game, so only one would show.", onclick: split }, `Split ×${qty} into separate items`);
-      return el("div.row",
-        ...itemLine(item),
-        notInInventory,
-        quantity,
-        modsButton(item),
-        el("button.icon", { type: "button", title: "Duplicate", onclick: duplicate }, "⧉"),
-        el("button.icon", { type: "button", title: "Delete", onclick: remove }, "✕"));
+      const mods = Model.itemMods(item);
+      return el("div.row" + (mods.length ? ".has-mods" : ""),
+        el("div.row-main",
+          ...itemLine(item),
+          notInInventory,
+          quantity,
+          modsButton(item),
+          el("button.icon", { type: "button", title: "Duplicate", onclick: duplicate }, "⧉"),
+          el("button.icon", { type: "button", title: "Delete", onclick: remove }, "✕")),
+        mods.length ? el("div.mod-cards", mods.map(modMiniCard)) : null);
     }));
   }
 
