@@ -112,3 +112,26 @@ describe("Pager", () => {
     expect(went).toBe(2);
   });
 });
+
+describe("Descriptions and icons for backgrounds, quirks and perks", () => {
+  it("provides effect text and icons for every non-dev background, quirk and perk", () => {
+    const codes = metaData["Quirks Perks and Backgrounds"].filter(c => !Model.isDevCode(c));
+    expect(codes.length).toBeGreaterThan(150);
+    for (const c of codes) {
+      const info = codeInfo(c);
+      expect(info && info.desc).toBeTruthy();
+      expect(info && info.img).toBeTruthy();
+    }
+    expect(codeInfo("QRK_DeathWish").desc).toContain("Cannot wear armor");
+    expect(codeInfo("BCK_Explodomaniac").desc).toContain("Explosive damage");
+    expect(codeInfo("PRK_Generic_Healthy").desc).toContain("CON");
+  });
+
+  it("matches entries by their description in picker search", () => {
+    const entries = [
+      { value: "QRK_DeathWish", code: "QRK_DeathWish", desc: codeInfo("QRK_DeathWish").desc },
+      { value: "QRK_BopBag", code: "QRK_BopBag", desc: codeInfo("QRK_BopBag").desc },
+    ];
+    expect(searchEntries(entries, "cannot wear armor").map(e => e.value)).toEqual(["QRK_DeathWish"]);
+  });
+});

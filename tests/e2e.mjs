@@ -568,6 +568,40 @@ export function endToEnd({ savePath }) {
     check(out.xml.includes("<displayName>Wolf</displayName>"), "Wolf saved in XML");
   });
 
+  test("toggles multiple backgrounds and quirks with descriptions and pictures", async page => {
+    await openFixture(page);
+    const perks = page.locator("section[data-section='Background, quirk & perks']");
+    check((await perks.textContent()).includes("+10%"), "shows background bonus");
+    // Filter quirks by description and click to enable two quirks.
+    await perks.locator("[data-slot='QRK_'] .trait-filter").fill("cannot wear armor");
+    await perks.locator("[data-slot='QRK_'] .trait-card[data-code='QRK_DeathWish']").click();
+    await perks.locator("[data-slot='QRK_'] .trait-filter").fill("serial killer");
+    await perks.locator("[data-slot='QRK_'] .trait-card[data-code='QRK_SerialKiller']").click();
+    // Enable a second background alongside the existing one.
+    await perks.locator("[data-slot='BCK_'] .trait-filter").fill("goat killer");
+    await perks.locator("[data-slot='BCK_'] .trait-card[data-code='BCK_GoatKiller']").click();
+    const out = await download(page);
+    check(out.xml.includes("<perkname>QRK_DeathWish</perkname>"), "Death Wish saved");
+    check(out.xml.includes("<perkname>QRK_SerialKiller</perkname>"), "Serial Killer saved");
+    check(out.xml.includes("<perkname>BCK_GoatKiller</perkname>"), "second background saved");
+  });
+
+  test("revives a dead Major Tomcat and manages pets", async page => {
+    await openFixture(page);
+    await page.evaluate(() => {
+      Model.setGlobal(App.save.doc, "G_FollowerStatus_MajorTom", "3");
+      SimpleEditor.render();
+    });
+    await page.click(".subtabs button:has-text('Pets & followers')");
+    check(await page.locator(".pet-card[data-pet='37'][data-state='dead']").count() >= 1, "Major Tomcat shown as dead");
+    await page.locator(".pet-card[data-pet='37'][data-state='dead']").first().locator("button:has-text('Revive')").click();
+    check(await page.locator(".pet-active-row[data-follower='37']").count() === 1, "Major Tomcat now active");
+    const out = await download(page);
+    check(out.xml.includes("<follower>37</follower>"), "Major Tomcat followerdata saved");
+    check(out.xml.includes("<k>G_FollowerStatus_MajorTom</k><v>1</v>"), "Major Tomcat status set to 1");
+    check(out.xml.includes("<name>EFF_AnimalCompanion_MajorTomcat</name>"), "Major Tomcat passive bonus added");
+  });
+
   if (savePath) {
     test(`edits ${savePath} without touching anything else`, async page => {
       const bytes = fs.readFileSync(savePath);

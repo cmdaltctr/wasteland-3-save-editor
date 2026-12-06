@@ -670,3 +670,70 @@ describe("Party roster, portraits and unique companions", () => {
     expect(() => Model.importAsNewMember(doc, compJson)).toThrow(/already in this save/);
   });
 });
+
+describe("Pets & followers", () => {
+  const petSave = () => Fixtures.doc(`<save><version>0.91</version><pcs>` +
+    `<pc><displayName>Coyote</displayName><companionId>-1</companionId><level>10</level><perks></perks><statusEffects></statusEffects><position><x>33</x><y>10</y><z>50</z></position><rotation>73</rotation></pc>` +
+    `<pc><displayName>Hawk</displayName><companionId>-1</companionId><level>10</level><perks><perk><perkname>PRK_AnimalWhisperer_SpiritAnimal</perkname></perk></perks><statusEffects><statusEffect><name>EFF_AnimalCompanion_BearCub_SpiritAnimal</name><turnsRemaining>1</turnsRemaining></statusEffect></statusEffects><position><x>32</x><y>10</y><z>53</z></position><rotation>45</rotation></pc>` +
+    `</pcs><followers>` +
+    `<followerdata><follower>15</follower><pcName>Hawk</pcName><position><x>32</x><y>10</y><z>53</z></position><rotation>45</rotation></followerdata>` +
+    `</followers><globals>` +
+    `<global><k>G_FollowerStatus_BearCub</k><v>1</v></global>` +
+    `<global><k>G_FollowerStatus_MajorTom</k><v>3</v></global>` +
+    `<global><k>G_FollowerStatus_Polly</k><v>3</v></global>` +
+    `<global><k>o1001_Polly_Dead</k><v>1</v></global>` +
+    `<global><k>G_FollowerStatus_Doe</k><v>2</v></global>` +
+    `</globals></save>`);
+
+  it("classifies active, dead, kennel and available pets from XML and globals", () => {
+    const doc = petSave();
+    const roster = Model.followerRoster(doc);
+    expect(roster.activeCount).toBe(1);
+    expect(roster.deadCount).toBe(2);
+    expect(roster.kennelCount).toBe(1);
+    const byId = Object.fromEntries(roster.entries.map(e => [e.id, e]));
+    expect(byId["15"].state).toBe("active");
+    expect(byId["37"].state).toBe("dead");
+    expect(byId["20"].state).toBe("dead");
+    expect(byId["40"].state).toBe("kennel");
+    expect(byId["16"].state).toBe("available");
+  });
+
+  it("revives Major Tomcat with followerdata, status=1 and passive effect", () => {
+    const doc = petSave();
+    const coyote = Model.pcs(doc)[0];
+    const hawk = Model.pcs(doc)[1];
+    Model.addOrReviveFollower(doc, "37", coyote);
+    expect(Model.followers(doc).length).toBe(2);
+    expect(Model.getGlobal(doc, "G_FollowerStatus_MajorTom")).toBe("1");
+    expect(Model.hasStatusEffect(coyote, "EFF_AnimalCompanion_MajorTomcat")).toBeTruthy();
+    // Spirit Animal owner gets the upgraded passive effect.
+    Model.addOrReviveFollower(doc, "20", hawk);
+    expect(Model.getGlobal(doc, "G_FollowerStatus_Polly")).toBe("1");
+    expect(Model.getGlobal(doc, "o1001_Polly_Dead")).toBe(undefined);
+    expect(Model.hasStatusEffect(hawk, "EFF_AnimalCompanion_Polly_SpiritAnimal")).toBeTruthy();
+  });
+
+  it("reassigns and removes a follower cleanly", () => {
+    const doc = petSave();
+    const coyote = Model.pcs(doc)[0];
+    const hawk = Model.pcs(doc)[1];
+    const cub = Model.followers(doc)[0];
+    expect(Model.reassignFollower(doc, cub, coyote)).toBeTruthy();
+    expect(text(cub, "pcName")).toBe("Coyote");
+    expect(Model.hasStatusEffect(hawk, "EFF_AnimalCompanion_BearCub_SpiritAnimal")).toBeFalsy();
+    expect(Model.hasStatusEffect(coyote, "EFF_AnimalCompanion_BearCub")).toBeTruthy();
+    expect(Model.removeFollower(doc, cub)).toBeTruthy();
+    expect(Model.followers(doc).length).toBe(0);
+    expect(Model.getGlobal(doc, "G_FollowerStatus_BearCub")).toBe("2");
+    expect(Model.hasStatusEffect(coyote, "EFF_AnimalCompanion_BearCub")).toBeFalsy();
+  });
+
+  it("names followers in diff labels", () => {
+    const a = petSave();
+    const b = petSave();
+    Model.addOrReviveFollower(b, "37", Model.pcs(b)[0]);
+    const labels = Model.diff(a, b).map(c => c.label);
+    expect(labels.some(l => l.includes("Major Tomcat"))).toBeTruthy();
+  });
+});

@@ -189,6 +189,22 @@ input[type=search] { width: 100%; }
 }
 .pill.ok { border-color: #2f6b45; background: #18291f; color: var(--ok); }
 .pill.warn { border-color: #6b5520; background: #2a2414; color: var(--warn); }
+.pill.err { border-color: #6e2f29; background: #2c1816; color: #ffb4ab; }
+
+/* Pets & followers */
+.pet-owner-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin-top: 8px; }
+.pet-card {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.pet-card.state-active { border-color: #2f5a3e; }
+.pet-card.state-dead { border-color: #6e2f29; background: #1c1414; }
+.pet-card.state-kennel { border-color: #5a4822; }
+.pet-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.pet-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pet-title-row strong { font-size: 13.5px; }
+.pet-active-row { flex-wrap: wrap; }
 
 /* Unique companions tracker */
 .companion-grid {
@@ -221,6 +237,40 @@ input[type=search] { width: 100%; }
 .row .field { flex-direction: row; align-items: center; }
 .row .field input { width: 80px; }
 .code { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.desc { color: #c4c7ce; font-size: 12.5px; line-height: 1.35; }
+.perk-list-head { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.perk-rows button.thumb { width: 36px; height: 36px; }
+
+/* Clickable background, quirk & perk toggle grids */
+.trait-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.trait-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.trait-head .label { font-size: 13px; font-weight: 600; color: var(--text); }
+.trait-filter { width: min(280px, 100%); font-size: 13px; padding: 5px 9px; }
+.trait-empty { margin: 4px 0 8px; font-size: 13px; }
+.trait-scroll {
+  margin-top: 8px; max-height: 270px; overflow-y: auto; padding: 6px;
+  background: #141517; border: 1px solid var(--line); border-radius: 8px;
+}
+.trait-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.trait-card {
+  display: flex; align-items: flex-start; gap: 10px; text-align: left; font: inherit;
+  background: var(--panel); color: var(--muted); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; cursor: pointer; min-width: 0;
+}
+.trait-card[hidden] { display: none; }
+.trait-card:hover { border-color: #565b63; background: #212327; }
+.trait-card.on { border-color: var(--ok); background: #18291f; }
+.trait-card.on strong { color: #d6f5e0; }
+.trait-card.on strong::before { content: "✓ "; color: var(--ok); }
+.trait-icon {
+  flex: none; width: 38px; height: 38px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--bg); display: grid; place-items: center; overflow: hidden;
+  font-size: 11px; font-weight: 700; color: var(--muted);
+}
+.trait-icon img { width: 100%; height: 100%; object-fit: contain; padding: 2px; }
+.trait-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.trait-body strong { color: var(--text); font-size: 13px; line-height: 1.25; }
+.trait-desc { color: #c4c7ce; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .chip {
@@ -330,6 +380,7 @@ li.flash > .node { animation: flash 1.6s ease-out; }
   .pc-list { flex-direction: row; overflow-x: auto; }
   .pc-list button { min-width: 170px; }
   .companion-grid { grid-template-columns: 1fr; }
+  .pet-grid, .trait-grid { grid-template-columns: 1fr; }
   #topbar h1 { font-size: 15px; width: 100%; }
   .add-row { flex-wrap: wrap; }
   .node .actions { opacity: 1; }

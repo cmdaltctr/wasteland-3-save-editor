@@ -8,9 +8,9 @@ const CodesView = (() => {
   const entries = {};
   for (const [group, codes] of Object.entries(metaData)) {
     const list = Array.isArray(codes)
-      ? codes.map(code => ({ code, name: displayName(code) }))
-      : Object.entries(codes).map(([name, code]) => ({ code, name }));
-    entries[group] = list.map(e => ({ ...e, category: group, hay: (e.name + " " + e.code).toLowerCase() }));
+      ? codes.map(code => ({ code, name: displayName(code), info: codeInfo(code) }))
+      : Object.entries(codes).map(([name, code]) => ({ code, name, info: null }));
+    entries[group] = list.map(e => ({ ...e, category: group, hay: (e.name + " " + (e.info && e.info.desc ? e.info.desc + " " : "") + e.code).toLowerCase() }));
   }
   const allEntries = Object.values(entries).flat();
 
@@ -42,9 +42,11 @@ const CodesView = (() => {
       pagerTop.replaceChildren(nav());
       pagerBottom.replaceChildren(nav());
       list.replaceChildren(...pageItems(hits, page, PER_PAGE).map(e => el("div.row.code-row",
-        wikiThumb(e.name),
+        wikiThumb(e.name, e.info && e.info.img),
         el("button.copy", { type: "button", onclick: () => copyText(e.code), title: "Copy " + e.code },
-          el("span.grow", el("strong", e.name), category === "All" ? el("span.muted", " · " + e.category) : null),
+          el("span.grow",
+            el("span", el("strong", e.name), category === "All" ? el("span.muted", " · " + e.category) : null),
+            e.info && e.info.desc ? el("span.desc", e.info.desc) : null),
           el("code", e.code)),
         CodeActions.forCode(e.category, e.code),
         wikiLink(e.name))));

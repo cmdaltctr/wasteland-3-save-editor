@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node tests/run.mjs",
     "images": "node scripts/build-wiki-images.mjs",
-    "portraits": "node scripts/build-portraits.mjs"
+    "portraits": "node scripts/build-portraits.mjs",
+    "descriptions": "node scripts/build-descriptions.mjs"
   },
   "devDependencies": {
     "playwright": "^1.45.0"

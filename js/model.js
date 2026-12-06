@@ -159,27 +159,27 @@ const Model = (() => {
   // Status globals: 1 = active squad (<pcs>), 2 = at Ranger HQ (<nonPartyCnpcs>),
   // 3 = left the party (still kept in <nonPartyCnpcs>).
   const COMPANIONS = [
-    { id: "6",  name: "Marshal Kwon",     wiki: "Darius Kwon",      bck: "BCK_MarshalKwon",     statusKey: "G_CompanionStatus_Kwon",     where: "Ranger HQ",
+    { id: "6",  name: "Marshal Kwon",     followerPcName: "Marshal Kwon",     wiki: "Darius Kwon",      bck: "BCK_MarshalKwon",     statusKey: "G_CompanionStatus_Kwon",     where: "Ranger HQ",
       leaveKeys: ["G_Kwon_LeavePartySequenceTriggered"], warningPrefixes: ["G_Kwon_AttackWarnings_"],
       metPatterns: [/^a1001_MarshalKwon_/i, /^G_Kwon_/i] },
-    { id: "7",  name: "Lucia Wesson",     wiki: "Lucia Wesson",     bck: "BCK_LuciaWesson",     statusKey: "G_CompanionStatus_Lucia",    where: "Downtown Colorado Springs",
+    { id: "7",  name: "Lucia Wesson",     followerPcName: "Lucia Wesson",     wiki: "Lucia Wesson",     bck: "BCK_LuciaWesson",     statusKey: "G_CompanionStatus_Lucia",    where: "Downtown Colorado Springs",
       leaveKeys: ["G_Lucia_LeavePartySequenceTriggered"], warningPrefixes: ["G_Lucia_AttackWarnings_"],
       metPatterns: [/^a2001_luciawessongunslinger_/i, /^a2001_Gunslinger_/i, /^a3001_Lucia/i, /^a5001_Lucia_/i, /^G_Lucia_/i] },
-    { id: "12", name: "Jodie Bell",       wiki: "Jodie Bell",       bck: "BCK_JodieBell",       statusKey: "G_CompanionStatus_Jodie",    where: "Ambush Site / Ranger HQ",
+    { id: "12", name: "Jodie Bell",       followerPcName: "Pvt. Jodie Bell",  wiki: "Jodie Bell",       bck: "BCK_JodieBell",       statusKey: "G_CompanionStatus_Jodie",    where: "Ambush Site / Ranger HQ",
       deadKeys: ["m2001_FirstDriver_Dead"],
       metPatterns: [/^m2001_FirstDriver/i, /^a1001_Jodie/i, /^G_Jodie_/i] },
-    { id: "10", name: "Scotchmo",         wiki: "Scotchmo",         bck: "BCK_Scotchmo",        statusKey: "G_CompanionStatus_Scotchmo", where: "Ranger HQ Mess Hall",
+    { id: "10", name: "Scotchmo",         followerPcName: "Scotchmo",         wiki: "Scotchmo",         bck: "BCK_Scotchmo",        statusKey: "G_CompanionStatus_Scotchmo", where: "Ranger HQ Mess Hall",
       metPatterns: [/^a1001_Scotchmo_/i, /^G_Scotchmo_/i] },
-    { id: "5",  name: "Ironclad Cordite", wiki: "Ironclad Cordite", bck: "BCK_IroncladCordite", statusKey: "G_CompanionStatus_Cordite",  where: "Old Survivalist Bunker",
+    { id: "5",  name: "Ironclad Cordite", followerPcName: "Ironclad Cordite", wiki: "Ironclad Cordite", bck: "BCK_IroncladCordite", statusKey: "G_CompanionStatus_Cordite",  where: "Old Survivalist Bunker",
       deadKeys: ["a5201_Cordite_Dead"],
       metPatterns: [/^a5201_Cordite/i, /^a5201_FreedCordite$/i, /^a5201_EnteredCorditeRoom$/i, /^G_Cordite_/i] },
-    { id: "14", name: "Fishlips",         wiki: "Fishlips",         bck: "BCK_Fishlips",        statusKey: "G_CompanionStatus_Fishlips", where: "Union Station",
+    { id: "14", name: "Fishlips",         followerPcName: "Fishlips",         wiki: "Fishlips",         bck: "BCK_Fishlips",        statusKey: "G_CompanionStatus_Fishlips", where: "Union Station",
       deadKeys: ["b1001_Fishlips_Dead"],
       metPatterns: [/^b1001_HardheadsMetFishlips$/i, /^b1201_Fishlips_/i, /^G_Fishlips_/i] },
-    { id: "4",  name: "Victory Buchanan", wiki: "Victory Buchanan", bck: "BCK_Psychopath",      statusKey: "G_CompanionStatus_Victory",  where: "Aspen (Little Hell)",
+    { id: "4",  name: "Victory Buchanan", followerPcName: "Vic Buchanan",     wiki: "Victory Buchanan", bck: "BCK_Psychopath",      statusKey: "G_CompanionStatus_Victory",  where: "Aspen (Little Hell)",
       deadKeys: ["c2101_Psychopath_Dead"], arrestedKeys: ["c2101_Psychopath_Arrested"],
       metPatterns: [/^c2101_Psychopath_/i, /^a1001_ThePsychopath_State$/i, /^G_Victory_/i] },
-    { id: "9",  name: "Pizepi Joren",     wiki: "Pizepi Joren",     bck: "BCK_PizepiJoren",     statusKey: "G_CompanionStatus_Pizepi",   where: "Aspen (Little Hell)",
+    { id: "9",  name: "Pizepi Joren",     followerPcName: "Pizepi",           wiki: "Pizepi Joren",     bck: "BCK_PizepiJoren",     statusKey: "G_CompanionStatus_Pizepi",   where: "Aspen (Little Hell)",
       warningPrefixes: ["G_Pizepi_AttackWarnings_"],
       metPatterns: [/^c2101_TheGift_Pizepi/i, /^G_Pizepi_/i] },
   ];
@@ -459,6 +459,268 @@ const Model = (() => {
     const s = statusEffects(pc).find(x => text(x, "name") === code);
     if (s) s.remove();
     return !!s;
+  }
+
+  // Pets (animal companions) & special followers (<followers> + G_FollowerStatus_*)
+  // Follower integer IDs verified against real saves and community XML tables.
+  // G_FollowerStatus_* values: 1 = following, 2 = dismissed / in Kennel, 3 = dead.
+  const FOLLOWERS = [
+    { id: "37", name: "Major Tomcat", kind: "pet", unique: true, where: "Ambush Site (Prologue)",
+      bonus: "+2% Strike rate (+4% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_MajorTom",
+      effect: "EFF_AnimalCompanion_MajorTomcat", spiritEffect: "EFF_AnimalCompanion_MajorTomcat_SpiritAnimal" },
+    { id: "20", name: "Polly", kind: "pet", unique: true, where: "Bizarre Exterior",
+      bonus: "+5% Evasion (+10% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Polly", deadKeys: ["o1001_Polly_Dead"],
+      effect: "EFF_AnimalCompanion_Polly", spiritEffect: "EFF_AnimalCompanion_Polly_SpiritAnimal" },
+    { id: "18", name: "Billy and Jean", kind: "pet", unique: true, where: "Hoon Homestead",
+      bonus: "+10% Crit damage (+20% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_TwoHeadedGoat",
+      effect: "EFF_AnimalCompanion_MountainGoatTwoHeaded", spiritEffect: "EFF_AnimalCompanion_MountainGoatTwoheaded_SpiritAnimal" },
+    { id: "15", name: "Growler Cub", kind: "pet", where: "Aspen / Snowed Inn Resort",
+      bonus: "+2 Armour (+4 with Spirit Animal)",
+      statusKey: "G_FollowerStatus_BearCub",
+      effect: "EFF_AnimalCompanion_BearCub", spiritEffect: "EFF_AnimalCompanion_BearCub_SpiritAnimal" },
+    { id: "16", name: "Honey Badger", kind: "pet", where: "Massacre Site",
+      bonus: "+1 Downed time (+2 with Spirit Animal)",
+      statusKey: "G_FollowerStatus_HoneyBadger",
+      effect: "EFF_AnimalCompanion_HoneyBadger", spiritEffect: "EFF_AnimalCompanion_HoneyBadger_SpiritAnimal" },
+    { id: "17", name: "Young Bison", kind: "pet", where: "Knox Bison Ranch",
+      bonus: "+5% Crit resistance (+10% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_YoungBison",
+      effect: "EFF_AnimalCompanion_YoungBison", spiritEffect: "EFF_AnimalCompanion_YoungBison_SpiritAnimal" },
+    { id: "13", name: "Waste Wolf", kind: "pet", where: "Bizarre Exterior / Aspen",
+      bonus: "+5% Sneak attack damage (+10% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Wolf",
+      effect: "EFF_AnimalCompanion_WasteWolf", spiritEffect: "EFF_AnimalCompanion_WasteWolf_SpiritAnimal" },
+    { id: "14", name: "Razorback", kind: "pet", where: "Department of Energy / Aspen",
+      bonus: "+2 Penetration (+4 with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Wolverine",
+      effect: "EFF_AnimalCompanion_Wolverine", spiritEffect: "EFF_AnimalCompanion_Wolverine_SpiritAnimal" },
+    { id: "41", name: "Stag", kind: "pet", where: "Machine Commune / Aspen",
+      bonus: "+10% Melee damage (+20% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Stag",
+      effect: "EFF_AnimalCompanion_Stag", spiritEffect: "EFF_AnimalCompanion_Stag_SpiritAnimal" },
+    { id: "12", name: "Mountain Goat", kind: "pet", where: "Gett Family Homestead",
+      bonus: "+10% Crit damage (+20% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_MountainGoat",
+      effect: "EFF_AnimalCompanion_MountainGoat", spiritEffect: "EFF_AnimalCompanion_MountainGoat_SpiritAnimal" },
+    { id: "10", name: "Pig", kind: "pet", where: "The Warrens",
+      bonus: "+15 Constitution (+30 with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Pig",
+      effect: "EFF_AnimalCompanion_Pig", spiritEffect: "EFF_AnimalCompanion_Pig_SpiritAnimal" },
+    { id: "40", name: "Doe", kind: "pet", where: "Machine Commune",
+      bonus: "+0.5s Detection time (+1s with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Doe",
+      effect: "EFF_AnimalCompanion_Doe", spiritEffect: "EFF_AnimalCompanion_Doe_SpiritAnimal" },
+    { id: "11", name: "Dog", kind: "pet", where: "Ranger HQ / Colorado Springs",
+      bonus: "+0.1 Combat speed (+0.2 with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Dog",
+      effect: "EFF_AnimalCompanion_Dog", spiritEffect: "EFF_AnimalCompanion_Dog_SpiritAnimal" },
+    { id: "9",  name: "Cat", kind: "pet", where: "Ranger HQ / Colorado Springs",
+      bonus: "+6% Crit chance (+12% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Cat",
+      effect: "EFF_AnimalCompanion_Cat", spiritEffect: "EFF_AnimalCompanion_Cat_SpiritAnimal" },
+    { id: "39", name: "Fox", kind: "pet", where: "Arapaho Caravan / Garden of the Gods",
+      bonus: "+3 Leadership range (+6 with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Fox",
+      effect: "EFF_AnimalCompanion_Fox", spiritEffect: "EFF_AnimalCompanion_Fox_SpiritAnimal" },
+    { id: "42", name: "Rabbit", kind: "pet", where: "Broadmoor Heights / Garden of the Gods",
+      bonus: "+10% Initiative (+20% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Rabbit",
+      effect: "EFF_AnimalCompanion_Rabbit", spiritEffect: "EFF_AnimalCompanion_Rabbit_SpiritAnimal" },
+    { id: "8",  name: "Chicken", kind: "pet", where: "Garden of the Gods",
+      bonus: "+3% XP bonus (+6% with Spirit Animal)",
+      statusKey: "G_FollowerStatus_Chicken",
+      effect: "EFF_AnimalCompanion_Chicken", spiritEffect: "EFF_AnimalCompanion_Chicken_SpiritAnimal" },
+    { id: "26", name: "Poultron", kind: "follower", unique: true, where: "Ranger HQ Coop",
+      bonus: "Melee combat mech (assembled from 5 Cyborg Chickens)" },
+    { id: "43", name: "Party Pal", kind: "follower", unique: true, where: "Machine Commune",
+      bonus: "Disco bot with ranged energy attacks and healing aura",
+      activeGlobals: [["b4001_PartyPal_isFollowing", "1"]] },
+    { id: "34", name: "Soviet Robot", kind: "follower", unique: true, where: "Scar Collector Mine",
+      bonus: "Ranged combat robot" },
+    { id: "32", name: "Courageous", kind: "follower", unique: true, where: "Toaster Repair Academy",
+      bonus: "Golden Toaster with ranged fire attacks" },
+    { id: "30", name: "Clone (Male)", kind: "follower", where: "Ranger HQ Med Bay",
+      bonus: "Humanoid melee fighter" },
+    { id: "31", name: "Clone (Female)", kind: "follower", where: "Ranger HQ Med Bay",
+      bonus: "Humanoid melee fighter" },
+    { id: "23", name: "Cyborg Chicken", kind: "follower", where: "Sans Luxe / Colorado Springs",
+      bonus: "Cyborg Chicken (collect 5 at Ranger HQ Coop for Poultron)" },
+  ];
+  const FOLLOWER_BY_ID = new Map(FOLLOWERS.map(f => [f.id, f]));
+  const EXTRA_FOLLOWER_NAMES = {
+    "1": "The Provost",
+    "19": "Cyborg Chicken", "21": "Cyborg Chicken", "22": "Cyborg Chicken",
+    "24": "Cyborg Chicken", "25": "Cyborg Chicken",
+    "38": "Bodacious",
+  };
+
+  function followerInfo(id) {
+    const key = String(id);
+    return FOLLOWER_BY_ID.get(key) || (EXTRA_FOLLOWER_NAMES[key] ? { id: key, name: EXTRA_FOLLOWER_NAMES[key], kind: "follower", bonus: "", where: "" } : null);
+  }
+  function followerPortrait(id) {
+    if (typeof WikiPortraits === "undefined" || !WikiPortraits.pets) return null;
+    const img = WikiPortraits.pets[String(id)];
+    const info = followerInfo(id);
+    return img ? { title: info ? info.name : "Follower " + id, img, url: null } : null;
+  }
+  function followers(doc) { return children(child(rootOf(doc), "followers"), "followerdata"); }
+  function animalCompanions(doc) { return children(child(rootOf(doc), "animalCompanions"), "animaldata"); }
+
+  function followerOwnerName(pc) {
+    if (!pc) return "";
+    const custom = text(pc, "displayName");
+    if (custom) return custom;
+    const comp = companionInfo(pc);
+    return comp ? comp.followerPcName : pcName(pc);
+  }
+  function followerOwnerPc(doc, name) {
+    const target = (name || "").trim().toLowerCase();
+    if (!target) return null;
+    const all = [...pcs(doc), ...rosterPcs(doc), ...nonPartyCnpcs(doc)];
+    return all.find(pc => {
+      const comp = companionInfo(pc);
+      const candidates = [text(pc, "displayName"), comp && comp.followerPcName, comp && comp.name, pcName(pc)];
+      return candidates.some(c => c && c.trim().toLowerCase() === target);
+    }) || null;
+  }
+
+  function applyPetEffect(pc, def) {
+    if (!pc || !def || !def.effect) return;
+    const spirit = hasPerk(pc, "PRK_AnimalWhisperer_SpiritAnimal") && def.spiritEffect;
+    const want = spirit ? def.spiritEffect : def.effect;
+    const other = spirit ? def.effect : def.spiritEffect;
+    if (other) removeStatusEffect(pc, other);
+    addStatusEffect(pc, want, 1);
+  }
+  function clearPetEffect(pc, def) {
+    if (!pc || !def) return;
+    if (def.effect) removeStatusEffect(pc, def.effect);
+    if (def.spiritEffect) removeStatusEffect(pc, def.spiritEffect);
+  }
+
+  // Summarises active followers, dead pets, kennel pets, and all available pets/followers.
+  function followerRoster(doc) {
+    const activeNodes = followers(doc);
+    const kennelNodes = animalCompanions(doc);
+    const globalMap = new Map(listGlobals(doc).map(g => [g.k, g.v]));
+    const isTruthyFlag = k => { const v = globalMap.get(k); return v !== undefined && v !== "" && v !== "0"; };
+
+    const activeById = new Map();
+    const activeList = activeNodes.map(node => {
+      const id = text(node, "follower");
+      const ownerName = text(node, "pcName");
+      const ownerPc = followerOwnerPc(doc, ownerName);
+      const info = followerInfo(id) || { id, name: "Follower #" + id, kind: "follower", bonus: "", where: "" };
+      const item = { ...info, node, ownerName, ownerPc, portrait: followerPortrait(id), state: "active" };
+      if (!activeById.has(id)) activeById.set(id, []);
+      activeById.get(id).push(item);
+      return item;
+    });
+
+    const kennelIds = new Set(kennelNodes.filter(n => !text(n, "pcName").trim()).map(n => text(n, "follower")));
+
+    const entries = FOLLOWERS.map(def => {
+      const activeItems = activeById.get(def.id) || [];
+      const portrait = followerPortrait(def.id);
+      const statusVal = def.statusKey ? globalMap.get(def.statusKey) : undefined;
+      const deadFlag = (def.deadKeys || []).some(isTruthyFlag);
+      if (activeItems.length) {
+        return { ...def, state: "active", activeItems, portrait };
+      }
+      if (statusVal === "3" || deadFlag) {
+        return { ...def, state: "dead", activeItems: [], portrait };
+      }
+      if (statusVal === "2" || kennelIds.has(def.id)) {
+        return { ...def, state: "kennel", activeItems: [], portrait };
+      }
+      return { ...def, state: "available", activeItems: [], portrait };
+    });
+
+    return {
+      active: activeList,
+      entries,
+      activeCount: activeList.length,
+      deadCount: entries.filter(e => e.state === "dead").length,
+      kennelCount: entries.filter(e => e.state === "kennel").length,
+    };
+  }
+
+  function addOrReviveFollower(doc, id, ownerPc) {
+    const key = String(id);
+    if (!/^\d+$/.test(key)) throw new Error("Not a valid follower id: " + id);
+    const owner = ownerPc || pcs(doc)[0];
+    if (!owner) throw new Error("No active squad member to assign this pet to.");
+    const ownerName = followerOwnerName(owner);
+    const def = FOLLOWER_BY_ID.get(key) || null;
+
+    const node = newEl(doc, "followerdata");
+    const pos = child(owner, "position");
+    const rot = child(owner, "rotation");
+    node.append(
+      newEl(doc, "follower", key),
+      newEl(doc, "pcName", ownerName),
+      pos ? pos.cloneNode(true) : (() => { const p = newEl(doc, "position"); p.append(newEl(doc, "x", "0"), newEl(doc, "y", "0"), newEl(doc, "z", "0")); return p; })(),
+      rot ? rot.cloneNode(true) : newEl(doc, "rotation", "0"));
+    ensure(rootOf(doc), "followers").append(node);
+
+    // Sync patch 1.4+ Kennel entry if one exists for this pet.
+    const kennelMatch = animalCompanions(doc).find(n => text(n, "follower") === key && !text(n, "pcName").trim());
+    if (kennelMatch) setText(kennelMatch, "pcName", ownerName);
+
+    if (def) {
+      if (def.statusKey) setGlobal(doc, def.statusKey, "1");
+      for (const k of def.deadKeys || []) deleteGlobal(doc, k);
+      for (const [k, v] of def.activeGlobals || []) setGlobal(doc, k, v);
+      applyPetEffect(owner, def);
+    }
+    return { node, ownerName, def };
+  }
+
+  function reassignFollower(doc, followerNode, newOwnerPc) {
+    if (!followerNode || !newOwnerPc) return false;
+    const key = text(followerNode, "follower");
+    const def = FOLLOWER_BY_ID.get(key) || null;
+    const oldOwnerName = text(followerNode, "pcName");
+    const oldOwner = followerOwnerPc(doc, oldOwnerName);
+    const newOwnerName = followerOwnerName(newOwnerPc);
+    if (oldOwner === newOwnerPc && oldOwnerName === newOwnerName) return false;
+
+    setText(followerNode, "pcName", newOwnerName);
+    copyPlacement(newOwnerPc, followerNode);
+
+    const kennelMatch = animalCompanions(doc).find(n => text(n, "follower") === key && text(n, "pcName") === oldOwnerName);
+    if (kennelMatch) setText(kennelMatch, "pcName", newOwnerName);
+
+    if (def) {
+      const stillOwnedByOld = oldOwner && followers(doc).some(n => n !== followerNode && text(n, "follower") === key && followerOwnerPc(doc, text(n, "pcName")) === oldOwner);
+      if (oldOwner && !stillOwnedByOld) clearPetEffect(oldOwner, def);
+      applyPetEffect(newOwnerPc, def);
+    }
+    return true;
+  }
+
+  function removeFollower(doc, followerNode) {
+    if (!followerNode) return false;
+    const key = text(followerNode, "follower");
+    const def = FOLLOWER_BY_ID.get(key) || null;
+    const oldOwnerName = text(followerNode, "pcName");
+    const oldOwner = followerOwnerPc(doc, oldOwnerName);
+    followerNode.remove();
+
+    const kennelMatch = animalCompanions(doc).find(n => text(n, "follower") === key && text(n, "pcName") === oldOwnerName);
+    if (kennelMatch) setText(kennelMatch, "pcName", "");
+
+    const remaining = followers(doc).filter(n => text(n, "follower") === key);
+    if (def) {
+      if (!remaining.length && def.statusKey) setGlobal(doc, def.statusKey, "2");
+      const stillOwnedByOld = oldOwner && remaining.some(n => followerOwnerPc(doc, text(n, "pcName")) === oldOwner);
+      if (oldOwner && !stillOwnedByOld) clearPetEffect(oldOwner, def);
+    }
+    return true;
   }
 
   // Equipment
@@ -1049,6 +1311,11 @@ const Model = (() => {
       case "global": return text(n, "k");
       case "level": return text(n, "name") ? locationName(text(n, "name")) : "level";
       case "car": return carName(n, indexAmongSame(n));
+      case "followerdata":
+      case "animaldata": {
+        const info = followerInfo(text(n, "follower"));
+        return info ? info.name : "Follower #" + text(n, "follower");
+      }
       default:
         if (isLeaf(n) && /^[A-Z]{3}_/.test(n.textContent)) return displayName(n.textContent);
         return friendlyTag(n.nodeName);
@@ -1084,6 +1351,7 @@ const Model = (() => {
     addToSquad, moveToReserve, setAllAttributes, findSkill, setSkill,
     PERK_ABILITIES, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
+    FOLLOWERS, followers, animalCompanions, followerInfo, followerPortrait, followerOwnerName, followerOwnerPc, followerRoster, addOrReviveFollower, reassignFollower, removeFollower,
     GEAR_SLOTS, slotLabel, equipped, equip, equipNew, unequip, outfitOptions,
     modOptions, itemMods, addMod, removeMod,
     vehicleSlot, setVehiclePart, cars, carName,

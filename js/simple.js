@@ -7,6 +7,7 @@ const SimpleEditor = (() => {
   const COLLECTION_PER_PAGE = 50;
   const VIEWS = [
     ["squad", "Squad"],
+    ["pets", "Pets & followers"],
     ["inventory", "Inventory"],
     ["kodiak", "Kodiak"],
     ["collectibles", "Collectibles"],
@@ -16,6 +17,8 @@ const SimpleEditor = (() => {
   let root, selectedPc = 0, selectedPool = "active", view = "squad";
   let invFilter = "", invCategory = "", invPage = 0, addQty = 1;
   let flagFilter = "", flagPage = 0;
+  let petOwnerIdx = -1;
+  const traitFilter = { BCK_: "", QRK_: "", PRK_: "" };
   let pendingFocus = null;
   const openDetails = new Set();
   const collectionState = {};
@@ -207,7 +210,7 @@ const SimpleEditor = (() => {
     }, label)));
 
     const renderers = {
-      squad: renderSquad, inventory: renderInventory, kodiak: renderKodiak,
+      squad: renderSquad, pets: renderPets, inventory: renderInventory, kodiak: renderKodiak,
       collectibles: renderCollectibles, world: renderWorld,
     };
     const body = renderers[view]();
@@ -585,23 +588,121 @@ const SimpleEditor = (() => {
   function renderPerks(pc) {
     const perkNames = node => children(child(node, "perks"), "perk").map(p => text(p, "perkname"));
     const perks = perkNames(pc);
+    const perkSet = new Set(perks);
     const allCodes = metaData["Quirks Perks and Backgrounds"];
 
-    const singleSelect = (label, prefix) => {
-      const value = perks.find(p => p.startsWith(prefix)) || "";
-      const options = allCodes.filter(c => c.startsWith(prefix));
-      if (value && !options.includes(value)) options.push(value);
-      options.sort((a, b) => displayName(a).localeCompare(displayName(b)));
-      const select = el("select", el("option", { value: "" }, "None"),
-        options.map(c => el("option", { value: c, selected: c === value }, displayName(c))));
-      select.onchange = () => { if (Model.setSinglePerk(pc, prefix, select.value)) done(); };
-      return el("label.field", el("span.label", label), select);
+    const perkEntry = code => {
+      const info = codeInfo(code);
+      return { value: code, code, name: displayName(code), desc: info ? info.desc : "", img: info ? info.img : null, sub: "" };
     };
 
+    const toggleTrait = (prefix, code) => {
+      const on = perkSet.has(code);
+      if (on) {
+        const { ability } = Model.removePerk(pc, code);
+        done(ability ? `Removed ${displayName(code)} and its ability` : `Removed ${displayName(code)}`);
+      } else {
+        if (prefix === "QRK_" && perkSet.has("QRK_None")) Model.removePerk(pc, "QRK_None");
+        const { added, ability } = Model.addPerk(pc, code);
+        if (!added) return;
+        done(ability ? `Added ${displayName(code)} and its ability ${displayName(ability)}` : `Added ${displayName(code)}`);
+      }
+    };
+
+    const activeTraitRows = (codes, prefix, emptyText) => {
+      if (!codes.length) return el("p.muted.trait-empty", emptyText);
+      return el("div.rows.perk-rows", codes.map(code => {
+        const info = codeInfo(code);
+        const name = displayName(code);
+        return el("div.row",
+          wikiThumb(name, info && info.img),
+          el("span.grow",
+            el("span", el("strong", name), " ", wikiLink(name)),
+            info && info.desc ? el("span.desc", info.desc) : el("span.code", code)),
+          el("button.icon", { type: "button", title: "Remove " + name, onclick: () => toggleTrait(prefix, code) }, "✕"));
+      }));
+    };
+
+    const traitGridSection = (label, prefix, codes, activeCodes, placeholder, emptyText, extra = null) => {
+      const entries = codes.map(perkEntry);
+      const grid = el("div.trait-grid");
+      const filterInput = el("input.trait-filter", {
+        type: "search",
+        value: traitFilter[prefix] || "",
+        placeholder,
+        dataset: { key: "filter-" + prefix },
+      });
+
+      const cards = entries.map(entry => {
+        const on = perkSet.has(entry.code);
+        const img = entry.img
+          ? el("span.trait-icon", el("img", { src: entry.img, alt: "", loading: "lazy", onerror() { this.remove(); } }))
+          : el("span.trait-icon.empty", entry.name.slice(0, 2).toUpperCase());
+        const btn = el("button.trait-card" + (on ? ".on" : ""), {
+          type: "button",
+          "aria-pressed": String(on),
+          dataset: { key: "trait-" + entry.code, code: entry.code },
+          title: entry.code,
+          onclick: () => toggleTrait(prefix, entry.code),
+        },
+        img,
+        el("span.trait-body",
+          el("strong", entry.name),
+          entry.desc ? el("span.trait-desc", entry.desc) : el("span.code", entry.code)));
+        btn._search = (entry.name + " " + entry.desc + " " + entry.code).toLowerCase();
+        return btn;
+      });
+      grid.append(...cards);
+
+      const noMatch = el("p.muted.trait-empty", { hidden: true }, "No matches.");
+      const applyFilter = () => {
+        const q = filterInput.value.trim().toLowerCase();
+        traitFilter[prefix] = filterInput.value;
+        let shown = 0;
+        for (const btn of cards) {
+          const hit = !q || btn._search.includes(q);
+          btn.hidden = !hit;
+          if (hit) shown++;
+        }
+        noMatch.hidden = shown > 0;
+      };
+      filterInput.addEventListener("input", applyFilter);
+      applyFilter();
+
+      return el("div.trait-section", { dataset: { slot: prefix } },
+        el("div.trait-head",
+          el("span.label", `${label} (${activeCodes.length} enabled)`),
+          filterInput),
+        activeTraitRows(activeCodes, prefix, emptyText),
+        extra,
+        el("div.trait-scroll", grid, noMatch));
+    };
+
+    const activeBcks = perks.filter(p => p.startsWith("BCK_"));
+    const bckCodes = [...new Set([
+      ...allCodes.filter(c => c.startsWith("BCK_") && !Model.isDevCode(c)),
+      ...activeBcks,
+    ])].sort((a, b) => displayName(a).localeCompare(displayName(b)));
+
+    const activeQrks = perks.filter(p => p.startsWith("QRK_") && p !== "QRK_None");
+    const qrkCodes = [...new Set([
+      ...allCodes.filter(c => c.startsWith("QRK_") && c !== "QRK_None" && !Model.isDevCode(c)),
+      ...activeQrks,
+    ])].sort((a, b) => displayName(a).localeCompare(displayName(b)));
+
     const normal = perks.filter(p => !/^(BCK|QRK)_/.test(p));
+    const allPrkCodes = [...new Set([
+      ...allCodes.filter(c => c.startsWith("PRK_") && !Model.isDevCode(c)),
+      ...normal,
+    ])].sort((a, b) => displayName(a).localeCompare(displayName(b)));
+
+    const perkOptions = allCodes
+      .filter(c => c.startsWith("PRK_") && !perkSet.has(c) && !Model.isDevCode(c))
+      .sort((a, b) => displayName(a).localeCompare(displayName(b)))
+      .map(perkEntry);
     const picker = codePicker({
-      entries: allCodes.filter(c => c.startsWith("PRK_") && !perks.includes(c) && !Model.isDevCode(c)),
-      placeholder: "Find a perk, e.g. rally, healthy…",
+      entries: perkOptions,
+      placeholder: "Find a perk by name or effect, e.g. rally, crit, armor…",
       thumbs: true,
       addLabel: "Add perk",
       onPick: code => {
@@ -610,10 +711,6 @@ const SimpleEditor = (() => {
         done(ability ? `Added ${displayName(code)} and its ability ${displayName(ability)}` : `Added ${displayName(code)}`);
       },
     });
-    const remove = code => {
-      const { ability } = Model.removePerk(pc, code);
-      done(ability ? `Removed ${displayName(code)} and its ability` : `Removed ${displayName(code)}`);
-    };
 
     const opened = openedPc(pc);
     const openedPerks = new Set(opened ? perkNames(opened) : []);
@@ -631,13 +728,12 @@ const SimpleEditor = (() => {
       smallButton(one ? "Swap it for a perk point" : `Swap them for ${added.length} perk points`, swapForPoints)) : null;
 
     return card("Background, quirk & perks",
-      el("p.hint", "Perks added here skip the skill requirement and cost no perk point. Ones with an active ability (like Rally) add it too. Or give perk points in ",
-        toSection("Basics", "Basics", "perkpoints"), " and pick perks in game."),
+      el("p.hint", "Click any background, quirk or perk to turn it on or off. You can enable more than one background or quirk; the in-game sheet only shows one name, but all effects apply. Perks added here skip skill requirements and cost no perk point (or give perk points in ",
+        toSection("Basics", "Basics", "perkpoints"), ")."),
       warning,
-      el("div.grid", singleSelect("Background", "BCK_"), singleSelect("Quirk", "QRK_")),
-      el("span.label", `Perks (${normal.length})`),
-      chips(normal, remove),
-      picker);
+      traitGridSection("Backgrounds", "BCK_", bckCodes, activeBcks, "Filter backgrounds by name or bonus…", "No background selected."),
+      traitGridSection("Quirks", "QRK_", qrkCodes, activeQrks, "Filter quirks by name, bonus or drawback…", "No quirk selected."),
+      traitGridSection("Perks", "PRK_", allPrkCodes, normal, "Filter perks by name, skill or effect…", "No perks yet.", picker));
   }
 
   function renderMutations(pc) {
@@ -671,7 +767,133 @@ const SimpleEditor = (() => {
       el("span.label", "Other status effects"),
       chips(others, code => { Model.removeStatusEffect(pc, code); done(); }),
       picker,
-      el("p.hint", "Animal companion bonuses also live here (e.g. Spirit Animal effects)."));
+      el("p.hint", "Animal companion bonuses also live here. Manage or revive pets in ", toView("Pets & followers", "pets"), "."));
+  }
+
+  // Pets & followers
+
+  function renderPets() {
+    const d = doc();
+    const activePcs = Model.pcs(d);
+    const roster = Model.followerRoster(d);
+
+    // Default to the first active Ranger with a display name (safest <pcName> match).
+    if (petOwnerIdx < 0 || petOwnerIdx >= activePcs.length) {
+      const rangerIdx = activePcs.findIndex(pc => text(pc, "displayName") !== "");
+      petOwnerIdx = rangerIdx >= 0 ? rangerIdx : 0;
+    }
+    const chosenOwner = activePcs[petOwnerIdx] || null;
+
+    const ownerSelect = el("select", {
+      dataset: { key: "pet-owner" },
+      onchange() { petOwnerIdx = +this.value; },
+    }, activePcs.map((pc, i) => el("option", { value: String(i), selected: i === petOwnerIdx }, Model.pcName(pc, i))));
+
+    const addPet = (entry, verb = "Added") => {
+      if (!chosenOwner) return banner("You need at least one active squad member to assign a pet to.");
+      try {
+        const { ownerName } = Model.addOrReviveFollower(d, entry.id, chosenOwner);
+        done(`${verb} ${entry.name} (following ${ownerName})`);
+      } catch (e) { banner(e.message); }
+    };
+    const removePet = item => {
+      Model.removeFollower(d, item.node);
+      done(`Removed ${item.name}`);
+    };
+
+    const ownerBar = card("Assign pets to a squad member",
+      activePcs.length
+        ? el("div.pet-owner-bar",
+            el("label.inline", el("span.label", "Owner for added or revived pets"), ownerSelect))
+        : el("p.muted", "No active squad members in this save."),
+      el("p.hint", "Adding or reviving a pet attaches it to the chosen squad member, clears dead status flags, and adds its passive bonus. If a revived pet doesn't appear on the current map straight away, travel to another area or reload and it will spawn beside its owner."));
+
+    const activeCard = card(`Active pets & followers (${roster.activeCount})`,
+      roster.active.length
+        ? el("div.rows", roster.active.map((item, idx) => {
+            const ownerIdx = item.ownerPc ? activePcs.indexOf(item.ownerPc) : -1;
+            const reassign = activePcs.length > 1
+              ? el("select", {
+                  title: "Change owner",
+                  dataset: { key: `pet-reassign-${item.id}-${idx}` },
+                  onchange() {
+                    const next = activePcs[+this.value];
+                    if (next && Model.reassignFollower(d, item.node, next)) {
+                      done(`Assigned ${item.name} to ${Model.pcName(next)}`);
+                    }
+                  },
+                },
+                ownerIdx < 0 ? el("option", { value: "", selected: true, disabled: true }, item.ownerName || "Unknown owner") : null,
+                ...activePcs.map((pc, i) => el("option", { value: String(i), selected: i === ownerIdx }, Model.pcName(pc, i))))
+              : null;
+            return el("div.row.pet-active-row", { dataset: { follower: item.id } },
+              portraitEl(item.portrait, item.name, { size: "md" }),
+              el("span.grow",
+                el("span.pet-title-row",
+                  el("strong", item.name),
+                  el("span.pill.ok", `Following ${item.ownerPc ? Model.pcName(item.ownerPc) : (item.ownerName || "unknown")}`)),
+                item.bonus ? el("span.desc", item.bonus) : null),
+              reassign,
+              el("button.btn.small", { type: "button", onclick: () => removePet(item) }, "Remove"));
+          }))
+        : el("p.muted", "No pets or followers are currently following your squad."));
+
+    const deadEntries = roster.entries.filter(e => e.state === "dead");
+    const deadCard = deadEntries.length
+      ? card(`Dead pets (${deadEntries.length})`,
+          el("p.hint", "These pets are marked dead in your save. Click Revive & add to bring them back beside the selected squad member."),
+          el("div.pet-grid", deadEntries.map(entry => el("div.pet-card.state-dead", { dataset: { pet: entry.id, state: "dead" } },
+            portraitEl(entry.portrait, entry.name, { size: "md", muted: true }),
+            el("div.pet-info",
+              el("div.pet-title-row", el("strong", entry.name), el("span.pill.err", "Dead")),
+              entry.bonus ? el("span.desc", entry.bonus) : null,
+              entry.where ? el("span.comp-where", entry.where) : null),
+            el("button.btn.small.primary", {
+              type: "button", disabled: !chosenOwner,
+              onclick: () => addPet(entry, "Revived"),
+            }, "Revive & add")))))
+      : null;
+
+    const renderCatalogue = (title, items) => card(title,
+      el("div.pet-grid", items.map(entry => {
+        const isDead = entry.state === "dead";
+        const isActive = entry.state === "active";
+        const isKennel = entry.state === "kennel";
+        const badge = isActive
+          ? el("span.pill.ok", `Following ${entry.activeItems[0].ownerPc ? Model.pcName(entry.activeItems[0].ownerPc) : entry.activeItems[0].ownerName}`)
+          : isDead ? el("span.pill.err", "Dead")
+          : isKennel ? el("span.pill.warn", "At Kennel")
+          : el("span.pill", "Not tamed");
+
+        let btn;
+        if (isActive) {
+          btn = el("button.btn.small", { type: "button", onclick: () => removePet(entry.activeItems[0]) }, "Remove");
+        } else if (isDead) {
+          btn = el("button.btn.small.primary", { type: "button", disabled: !chosenOwner, onclick: () => addPet(entry, "Revived") }, "Revive & add");
+        } else if (isKennel) {
+          btn = el("button.btn.small.primary", { type: "button", disabled: !chosenOwner, onclick: () => addPet(entry, "Added") }, "+ Add");
+        } else {
+          btn = el("button.btn.small", { type: "button", disabled: !chosenOwner, onclick: () => addPet(entry, "Added") }, "+ Add");
+        }
+
+        return el("div.pet-card.state-" + entry.state, { dataset: { pet: entry.id, state: entry.state } },
+          portraitEl(entry.portrait, entry.name, { size: "md", muted: isDead }),
+          el("div.pet-info",
+            el("div.pet-title-row", el("strong", entry.name), badge),
+            entry.bonus ? el("span.desc", entry.bonus) : null,
+            entry.where ? el("span.comp-where", entry.where) : null),
+          btn);
+      })));
+
+    const animals = roster.entries.filter(e => e.kind === "pet");
+    const specials = roster.entries.filter(e => e.kind === "follower");
+
+    return el("div.pets-wrap",
+      ownerBar,
+      activeCard,
+      deadCard,
+      renderCatalogue(`Animal companions (${animals.length})`, animals),
+      renderCatalogue(`Special followers (${specials.length})`, specials));
   }
 
   function renderAbilities(pc) {
@@ -1190,8 +1412,10 @@ const SimpleEditor = (() => {
     selectedPc = 0;
     selectedPool = "active";
     view = "squad";
+    petOwnerIdx = -1;
     invFilter = ""; invCategory = ""; invPage = 0;
     flagFilter = ""; flagPage = 0;
+    traitFilter.BCK_ = ""; traitFilter.QRK_ = ""; traitFilter.PRK_ = "";
     openDetails.clear();
     for (const key in collectionState) delete collectionState[key];
   }

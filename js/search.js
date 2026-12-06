@@ -25,6 +25,7 @@ const QuickSearch = (() => {
       out.push(jumpTo(Model.pcName(pc, i), "At Ranger HQ (Companion)", { view: "squad", pool: "cnpc", pc: i }, "reserve hq companion"));
     });
     out.push(
+      jumpTo("Pets & followers", "Squad", { view: "pets" }, "major tomcat polly animal companion revive dead"),
       jumpTo("Shared inventory", "Inventory", { view: "inventory" }, "items stash"),
       jumpTo("Kodiak", "Vehicle", { view: "kodiak" }, "car vehicle turret"),
       ...Model.COLLECTIONS.map(def => jumpTo(def.label, "Collectibles", { view: "collectibles", open: "col-" + def.key, focus: "col-" + def.key })),

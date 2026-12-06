@@ -9,7 +9,7 @@ function pickerIndex(entries) {
     const item = typeof e === "string" ? { value: e, code: e } : { ...e };
     item.name = item.name || displayName(item.code || item.value);
     item.sub = item.sub !== undefined ? item.sub : item.code || "";
-    item.hay = (item.name + " " + (item.code || "") + " " + (item.extra || "")).toLowerCase();
+    item.hay = (item.name + " " + (item.desc || "") + " " + (item.code || "") + " " + (item.extra || "")).toLowerCase();
     item.nameLower = item.name.toLowerCase();
     return item;
   });
@@ -93,7 +93,12 @@ function codePicker({ entries, placeholder = "Search…", onPick, thumbs = false
       role: "option", id: `${listId}-${i}`,
       onmousedown: ev => { ev.preventDefault(); pick(e); },
       onmousemove: () => active !== i && highlight(i),
-    }, thumbs ? wikiThumb(e.name) : null, el("span.grow", el("strong", e.name), e.sub ? el("span.code", e.sub) : null))));
+    },
+    thumbs ? wikiThumb(e.name, e.img) : null,
+    el("span.grow",
+      el("strong", e.name),
+      e.desc ? el("span.desc", e.desc) : null,
+      e.sub ? el("span.code", e.sub) : null))));
     if (!results.length) list.append(el("li.empty", "No matches."));
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");

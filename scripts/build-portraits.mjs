@@ -38,6 +38,40 @@ const DUOS = [
   ["Marie", "Marie.png"],
 ];
 
+// Follower / animal companion portraits keyed by Wasteland 3 <follower> integer ID.
+const PETS = [
+  ["37", "Icon_AnimalCompanionPortrait_MajorTomcat.png"],
+  ["20", "Icon_AnimalCompanionPortrait_Parrot.png"],
+  ["18", "Icon_AnimalCompanionPortrait_TwoHeadedGoat.png"],
+  ["8", "Icon_AnimalCompanionPortrait_Chicken.png"],
+  ["9", "Icon_AnimalCompanionPortrait_Cat.png"],
+  ["10", "Icon_AnimalCompanionPortrait_Pig.png"],
+  ["11", "Icon_AnimalCompanionPortrait_Dog.png"],
+  ["12", "Icon_AnimalCompanionPortrait_MountainGoat.png"],
+  ["13", "Icon_AnimalCompanionPortrait_WasteWolf.png"],
+  ["14", "Icon_AnimalCompanionPortrait_WolverineRazorback.png"],
+  ["15", "Icon_AnimalCompanionPortrait_BearCub.png"],
+  ["16", "Icon_AnimalCompanionPortrait_HoneyBadger.png"],
+  ["17", "Icon_AnimalCompanionPortrait_BabyBison.png"],
+  ["39", "Icon_AnimalCompanionPortrait_Fox.png"],
+  ["40", "Icon_AnimalCompanionPortrait_Doe.png"],
+  ["41", "Icon_AnimalCompanionPortrait_Stag.png"],
+  ["42", "Icon_AnimalCompanionPortrait_Rabbit.png"],
+  ["19", "Icon_AnimalCompanionPortrait_CyborgChicken.png"],
+  ["21", "Icon_AnimalCompanionPortrait_CyborgChicken.png"],
+  ["22", "Icon_AnimalCompanionPortrait_CyborgChicken.png"],
+  ["23", "Icon_AnimalCompanionPortrait_CyborgChicken.png"],
+  ["24", "Icon_AnimalCompanionPortrait_CyborgChicken.png"],
+  ["25", "Icon_AnimalCompanionPortrait_CyborgChicken.png"],
+  ["26", "WL3_Cyborg_Chicken.png"],
+  ["43", "WL3_Party_Pal.png"],
+  ["32", "WL3_Courageous.png"],
+  ["34", "PnP_Skill_NerdStuff.png"],
+  ["30", "WLR_Cloning.png"],
+  ["31", "WLR_Cloning.png"],
+  ["1", "WL3_The_Provost.png"],
+];
+
 async function queryApi(params) {
   const res = await fetch(API + "?" + new URLSearchParams({ action: "query", format: "json", ...params }), { headers: HEADERS });
   if (!res.ok) throw new Error("HTTP " + res.status);
@@ -86,7 +120,7 @@ const rangerFiles = [];
 for (const prefix of ["F_", "M_"]) {
   for (let i = 1; i <= 31; i++) rangerFiles.push(`${prefix}${String(i).padStart(2, "0")}.png`);
 }
-const allFiles = [...rangerFiles, ...DUOS.map(([, f]) => f)];
+const allFiles = [...rangerFiles, ...DUOS.map(([, f]) => f), ...PETS.map(([, f]) => f)];
 const thumbs = await fetchFileThumbs(allFiles);
 
 const byName = {};
@@ -97,15 +131,22 @@ for (const f of rangerFiles) {
 for (const [key, file] of DUOS) {
   if (thumbs[file]) byName[key] = thumbs[file];
 }
+const pets = {};
+for (const [id, file] of PETS) {
+  if (thumbs[file]) pets[id] = thumbs[file];
+  else console.warn(`Missing pet portrait: ${id} (${file})`);
+}
 
 const sortedByName = Object.fromEntries(Object.keys(byName).sort().map(k => [k, byName[k]]));
 const sortedCompanions = Object.fromEntries(Object.keys(companions).sort((a, b) => +a - +b).map(k => [k, companions[k]]));
+const sortedPets = Object.fromEntries(Object.keys(pets).sort((a, b) => +a - +b).map(k => [k, pets[k]]));
 
 fs.writeFileSync(OUT,
   "// Character portraits from the Wasteland wiki. Made by scripts/build-portraits.mjs; don't edit.\n" +
   "const WikiPortraits = {\n" +
   "  companions: " + JSON.stringify(sortedCompanions, null, 0).replace(/\},"/g, '},\n    "') + ",\n" +
-  "  byName: " + JSON.stringify(sortedByName, null, 0).replace(/,"/g, ',\n    "') + "\n" +
+  "  byName: " + JSON.stringify(sortedByName, null, 0).replace(/,"/g, ',\n    "') + ",\n" +
+  "  pets: " + JSON.stringify(sortedPets, null, 0).replace(/,"/g, ',\n    "') + "\n" +
   "};\n");
 
-console.log(`Built js/portraits.js: ${Object.keys(sortedCompanions).length} companions, ${Object.keys(sortedByName).length} Ranger portraits.`);
+console.log(`Built js/portraits.js: ${Object.keys(sortedCompanions).length} companions, ${Object.keys(sortedByName).length} Ranger portraits, ${Object.keys(sortedPets).length} pet portraits.`);

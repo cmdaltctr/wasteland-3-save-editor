@@ -216,8 +216,18 @@ const thumbObserver = "IntersectionObserver" in window ? new IntersectionObserve
   }
 }, { rootMargin: "200px" }) : null;
 
-function wikiThumb(name) {
-  const t = el("button.thumb", { type: "button", title: `Picture from the wiki: ${name}`, "aria-label": `Show picture of ${name}`, onclick: e => wikiPreview(name, e.currentTarget) });
+function codeInfo(code) {
+  return (code && typeof GameDescriptions !== "undefined" && Object.hasOwn(GameDescriptions, code)) ? GameDescriptions[code] : null;
+}
+
+function wikiThumb(name, directImg) {
+  const t = el("button.thumb", { type: "button", title: `Picture from the wiki: ${name}`, "aria-label": `Show picture of ${name}`, onclick: e => wikiPreview(name, e.currentTarget, directImg) });
+  if (directImg) {
+    const img = el("img", { src: directImg, alt: "", referrerPolicy: "no-referrer", loading: "lazy", decoding: "async" });
+    img.onerror = () => { img.remove(); t.classList.add("none"); };
+    t.append(img);
+    return t;
+  }
   t.load = () => {
     t.classList.add("loading");
     Wiki.lookup(name, () => !t.isConnected).then(res => {
@@ -262,7 +272,7 @@ addEventListener("keydown", e => { if (e.key === "Escape") closePreview(); });
 addEventListener("click", e => { if (openPreview && !openPreview.contains(e.target) && !e.target.closest("button.thumb")) closePreview(); });
 addEventListener("scroll", closePreview, { passive: true });
 
-function wikiPreview(name, anchor) {
+function wikiPreview(name, anchor, directImg) {
   closePreview();
   const box = el("div.preview", { role: "dialog", "aria-label": "Wiki preview" }, el("div.muted", "Looking it up…"));
   document.body.append(box);
@@ -270,12 +280,23 @@ function wikiPreview(name, anchor) {
   const r = anchor.getBoundingClientRect();
   box.style.left = Math.min(Math.max(8, r.left), innerWidth - 280) + "px";
   box.style.top = (r.bottom + 6 + 300 > innerHeight ? Math.max(8, r.top - 306) : r.bottom + 6) + "px";
+  const showFallback = () => {
+    if (!directImg) return false;
+    const img = el("img", { src: directImg, alt: name, referrerPolicy: "no-referrer" });
+    img.onerror = () => img.replaceWith(el("div.muted", "The wiki's picture didn't load."));
+    box.replaceChildren(img, wikiLink(name, name + " ↗"));
+    return true;
+  };
   Wiki.lookup(name).then(res => {
     if (openPreview !== box) return;
-    if (!res) { box.replaceChildren(el("div.muted", "The wiki has no page with exactly this name."), wikiLink(name)); return; }
+    if (!res) {
+      if (!showFallback()) box.replaceChildren(el("div.muted", "The wiki has no page with exactly this name."), wikiLink(name));
+      return;
+    }
     const kids = [];
-    if (res.img) {
-      const img = el("img", { src: res.img, alt: res.title, referrerPolicy: "no-referrer" });
+    const src = res.img || directImg;
+    if (src) {
+      const img = el("img", { src, alt: res.title, referrerPolicy: "no-referrer" });
       img.onerror = () => img.replaceWith(el("div.muted", "The wiki's picture didn't load."));
       kids.push(img);
     } else kids.push(el("div.muted", "That page has no picture."));
@@ -283,7 +304,7 @@ function wikiPreview(name, anchor) {
     box.replaceChildren(...kids);
   }).catch(() => {
     if (openPreview !== box) return;
-    box.replaceChildren(el("div.muted", "Couldn't reach the wiki."), wikiLink(name));
+    if (!showFallback()) box.replaceChildren(el("div.muted", "Couldn't reach the wiki."), wikiLink(name));
   });
 }
 
