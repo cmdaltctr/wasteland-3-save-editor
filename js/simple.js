@@ -1455,16 +1455,23 @@ const SimpleEditor = (() => {
       }));
   }
 
-  function modMiniCard(modCode) {
+  // Mini-card for a mod fitted on `item`. Its ✕ asks first, then moves the mod to the inventory.
+  function modMiniCard(item, modCode) {
     const name = displayName(modCode);
+    const itemName = displayName(text(item, "templateName"));
     const info = Model.modInfo(modCode);
+    const confirmRemove = () => modal("Remove mod?",
+      el("p", "Take ", el("strong", name), " off ", el("strong", itemName), "? It goes back to the inventory."),
+      [{ label: "Remove", primary: true, onClick: () => { Model.removeMod(item, modCode); done(`Removed ${name} to inventory`); } },
+        { label: "Cancel", onClick: () => {} }]);
     return el("div.mod-mini-card", { title: modCode },
       wikiThumb(name),
       el("span.mod-mini-body",
         el("span.mod-mini-top",
           el("span.mod-tag", info ? `Mod · ${info.slot}` : "Mod"),
           el("strong", name)),
-        el("span.code", modCode)));
+        el("span.code", modCode)),
+      el("button.icon.mod-remove", { type: "button", title: `Remove ${name}`, "aria-label": `Remove ${name} from ${itemName}`, onclick: confirmRemove }, "✕"));
   }
 
   function itemLine(item) {
@@ -1574,7 +1581,7 @@ const SimpleEditor = (() => {
             el("button.btn", { type: "button", dataset: { key: "equip-" + def.slot }, onclick: choose }, item ? "Change…" : "Equip…"),
             item ? modsButton(item) : null,
             item ? el("button.btn", { type: "button", dataset: { key: "unequip-" + def.slot }, onclick: unequip }, "Unequip") : null)),
-        mods.length ? el("div.mod-cards.mod-cards-indented", mods.map(modMiniCard)) : null);
+        mods.length ? el("div.mod-cards.mod-cards-indented", mods.map(m => modMiniCard(item, m))) : null);
     });
 
     const gearSlots = new Set(Model.GEAR_SLOTS.map(d => String(d.slot)));
@@ -1653,6 +1660,7 @@ const SimpleEditor = (() => {
         el("div.add-row", el("label.qty-wrap", el("span.label", "Qty"), qty), ...presets),
         picker,
         el("p.hint", "Outfits, tapes, dolls, Kodiak parts and recipes are under ", toView("Collectibles", "collectibles"), ".")),
+      moddedItemsCard(items),
       card("Items", el("div.filters", filter, categorySelect), listWrap));
   }
 
@@ -1693,8 +1701,19 @@ const SimpleEditor = (() => {
           modsButton(item),
           el("button.icon", { type: "button", title: "Duplicate", onclick: duplicate }, "⧉"),
           el("button.icon", { type: "button", title: "Delete", onclick: remove }, "✕")),
-        mods.length ? el("div.mod-cards", mods.map(modMiniCard)) : null);
+        mods.length ? el("div.mod-cards", mods.map(m => modMiniCard(item, m))) : null);
     }));
+  }
+
+  // Weapons and armour in the shared inventory (not equipped) that have mods fitted.
+  function moddedItemsCard(items) {
+    const modded = items.filter(i => Model.itemMods(i).length);
+    const rows = modded.map(item => el("div.row.has-mods",
+      el("div.row-main", ...itemLine(item), modsButton(item)),
+      el("div.mod-cards", Model.itemMods(item).map(m => modMiniCard(item, m)))));
+    return card(`Modded items (${modded.length})`,
+      el("p.hint", "Weapons and armour in the inventory that have mods. Equipped gear is on each character's Equipment tab."),
+      rows.length ? el("div.rows", rows) : el("p.muted", "No unequipped items have mods."));
   }
 
   // Kodiak

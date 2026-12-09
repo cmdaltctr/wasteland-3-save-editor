@@ -592,6 +592,7 @@ label.inline { display: inline-flex; gap: 6px; align-items: center; cursor: poin
   background: #2a2414; border: 1px solid #6b5520; color: #f0d9a0;
 }
 .mod-mini-card .code { font-size: 11px; }
+.mod-mini-card .mod-remove { margin-left: 4px; flex: none; }
 @media (max-width: 1040px) {
   .row-main { flex-wrap: wrap; }
   .row-main .grow { min-width: 180px; }
