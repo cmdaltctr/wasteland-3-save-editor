@@ -839,3 +839,62 @@ describe("Attribute and skill point costs", () => {
     expect(cyborg.laneKey).toBe("special");
   });
 });
+
+describe("Fog of war", () => {
+  const addFog = (doc, worldFow, levelFows) => {
+    const root = doc.documentElement;
+    const wm = root.appendChild(newEl(doc, "worldMap")).appendChild(newEl(doc, "worldmap"));
+    wm.appendChild(newEl(doc, "fow", worldFow));
+    const levels = root.querySelector("levels");
+    levelFows.forEach(([name, fow]) => {
+      const level = levels.appendChild(newEl(doc, "level"));
+      level.appendChild(newEl(doc, "name", name));
+      level.appendChild(newEl(doc, "fow", fow));
+    });
+  };
+  beforeEach(() => {
+    d = Fixtures.doc();
+    addFog(d, "010;16;", [["ar_a1001_RangerHQ", "12;02;"], ["ar_x3401_ClownMuseum", "14;"]]);
+  });
+
+  it("decodes run-length fog strings", () => {
+    expect(Model.fogStats("04219;15;0503;113;")).toEqual({ total: 4740, revealed: 18 });
+    expect(Model.fogStats("1262144;")).toEqual({ total: 262144, revealed: 262144 });
+    expect(Model.fogStats("garbage")).toBe(null);
+    expect(Model.fogStats("")).toBe(null);
+  });
+
+  it("names areas from their level codes", () => {
+    expect(Model.areaName("ar_a1001_RangerHQ")).toBe("Ranger HQ");
+    expect(Model.areaName("ar_a3001_GardenOfTheGods")).toBe("Garden Of The Gods");
+    expect(Model.areaName("ar_0000_LibertyBuchanan")).toBe("Liberty Buchanan");
+  });
+
+  it("lists the world map and only visited areas that have fog data", () => {
+    const maps = Model.fogMaps(d);
+    expect(maps.map(m => [m.kind, m.name, m.revealed, m.total, m.cleared])).toEqual([
+      ["world", "Colorado world map", 6, 16, false],
+      ["area", "Ranger HQ", 2, 4, false],
+      ["area", "Clown Museum", 4, 4, true],
+    ]);
+  });
+
+  it("reveals one map without touching the others", () => {
+    const [world, hq] = Model.fogMaps(d);
+    expect(Model.clearFog(hq)).toBeTruthy();
+    expect(text(hq.node)).toBe("14;");
+    expect(text(world.node)).toBe("010;16;");
+    expect(Model.clearFog(Model.fogMaps(d)[1])).toBeFalsy();
+  });
+
+  it("reveals every map at once, keeping each grid's size", () => {
+    expect(Model.clearAllFog(d)).toBe(2);
+    expect(Model.fogMaps(d).map(m => text(m.node))).toEqual(["116;", "14;", "14;"]);
+    expect(Model.clearAllFog(d)).toBe(0);
+  });
+
+  it("can reveal only areas", () => {
+    expect(Model.clearAllFog(d, "area")).toBe(1);
+    expect(Model.fogMaps(d)[0].cleared).toBeFalsy();
+  });
+});

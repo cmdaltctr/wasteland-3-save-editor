@@ -1405,6 +1405,58 @@ const Model = (() => {
     return result;
   }
 
+  // Fog of war
+  //
+  // Each map's fog is a run-length string in <fow>: "<bit><count>;" tokens
+  // over a square grid, where 1 = revealed and 0 = still fogged. The world map
+  // lives in <worldMap><worldmap><fow> (512x512); every area the party has
+  // entered has its own <levels><level><fow> (usually 256x256). Areas never
+  // visited have no entry yet, so there is nothing to reveal for them.
+
+  function fogStats(fow) {
+    let total = 0, revealed = 0;
+    for (const token of fow.split(";")) {
+      if (!token) continue;
+      if (!/^[01]\d+$/.test(token)) return null;
+      const n = +token.slice(1);
+      total += n;
+      if (token[0] === "1") revealed += n;
+    }
+    return total ? { total, revealed } : null;
+  }
+
+  function areaName(code) {
+    return code.replace(/^ar_[a-z]?\d+_/, "")
+      .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+      .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2") || code;
+  }
+
+  function fogMaps(doc) {
+    const maps = [];
+    const add = (kind, code, name, node) => {
+      const stats = node && fogStats(node.textContent);
+      if (stats) maps.push({ kind, code, name, node, ...stats, cleared: stats.revealed === stats.total });
+    };
+    add("world", "worldmap", "Colorado world map", child(child(child(rootOf(doc), "worldMap"), "worldmap"), "fow"));
+    for (const level of children(child(rootOf(doc), "levels"), "level")) {
+      const code = text(level, "name") || "";
+      add("area", code, areaName(code), child(level, "fow"));
+    }
+    return maps;
+  }
+
+  // Returns true when the map had fog left to clear.
+  function clearFog(map) {
+    const stats = fogStats(map.node.textContent);
+    if (!stats || stats.revealed === stats.total) return false;
+    map.node.textContent = `1${stats.total};`;
+    return true;
+  }
+
+  function clearAllFog(doc, kind) {
+    return fogMaps(doc).filter(m => !kind || m.kind === kind).filter(clearFog).length;
+  }
+
   // Human readable labels
   const SECTION_NAMES = {
     pcs: "Squad", rosterpcs: "Reserve Rangers", hostInventory: "Inventory", globals: "Story flags", cars: "Vehicles", levels: "Map areas",
@@ -1475,6 +1527,7 @@ const Model = (() => {
     COLLECTIONS, collection, getCollection, addToCollection, removeFromCollection, missingFromCollection, collectionFor,
     isOutfitItem, unlockOutfit, outfitSets, outfitSetKey, outfitSetForItem,
     exportCharacter, checkImport, importCharacter, importAsNewMember,
+    fogStats, areaName, fogMaps, clearFog, clearAllFog,
     diff, resolve, applyChanges, changeNode, sectionOf,
   };
 })();

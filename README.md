@@ -11,6 +11,8 @@ A browser-based save editor for Wasteland 3. Everything runs locally in your bro
 - **Wasteland 3 style Attributes & Skills:** Clickable 10-segment bars (slanted steel blue for attributes, orange for skills) with official icons, descriptions, and synced number inputs. Raising or lowering stats deducts and refunds `availableAttributePoints` and `availableSkillPoints` live using Wasteland 3's tiered skill costs (ranks 1 to 3 = 1 pt, 4 to 5 = 2 pts, 6 to 7 = 3 pts, 8 = 4 pts, 9 = 5 pts, 10 = 6 pts; 28 total), with hover cost badges. Unlearned skills appear in a searchable clickable card grid.
 - **Backgrounds, Quirks & Perks mini-cards:** Separate colour-coded mini-cards with wiki icons, full effect descriptions, and search filters. Click any card to toggle multiple Backgrounds, Quirks, or Perks on or off. Perks are arranged in horizontal skill lanes ordered by required skill level, with blue highlighting for the character's learned skills and eligible perks. Switching characters automatically scrolls each inner box to that character's first enabled item.
 
+- **Clear fog of war:** The World & story tab lists the Colorado world map and every area you've visited with how much is revealed. Reveal one map, all areas, or everything at once. Areas you haven't entered yet aren't in the save, so they can't be revealed until you visit them once.
+
 ## Running locally
 
 Open `index.html` directly in a browser, or serve the folder locally:

@@ -1928,7 +1928,30 @@ const SimpleEditor = (() => {
   // World
 
   function renderWorld() {
-    return el("div", renderReputation(), renderStoryFlags(), renderHostility());
+    return el("div", renderFog(), renderReputation(), renderStoryFlags(), renderHostility());
+  }
+
+  function renderFog() {
+    const maps = Model.fogMaps(doc());
+    const pct = m => Math.floor((m.revealed / m.total) * 100) + "% revealed";
+    const row = m => el("div.row", { dataset: { focus: "fog:" + m.code } },
+      el("span.grow", el("span", m.name), el("span.muted", m.cleared ? "Fully revealed" : pct(m))),
+      m.cleared ? el("span.muted", "✓") : smallButton("Reveal", () => { Model.clearFog(m); done("Revealed " + m.name); }));
+    const revealAll = (kind, label) => {
+      const n = Model.clearAllFog(doc(), kind);
+      if (n) done(`Revealed ${n} ${label}${n === 1 ? "" : "s"}`);
+      else toast("Nothing left to reveal");
+    };
+    const world = maps.filter(m => m.kind === "world");
+    const areas = maps.filter(m => m.kind === "area");
+    const fogged = maps.filter(m => !m.cleared).length;
+    return card("Map fog of war",
+      maps.length ? el("div.rows", world.map(row)) : el("p.muted", "This save has no map data yet."),
+      areas.length ? collapsible("fog-areas", `Visited areas (${areas.length})`,
+        el("div.add-row", smallButton("Reveal all areas", () => revealAll("area", "area"))),
+        el("div.rows", areas.map(row))) : null,
+      maps.length ? el("div.add-row", el("button.btn", { type: "button", disabled: !fogged, onclick: () => revealAll(null, "map") }, "Reveal everything")) : null,
+      el("p.hint", "Clears the darkened, unexplored parts of the map. Areas you haven't entered yet aren't in the save, so they can't be revealed until you visit them once. This doesn't add map markers for undiscovered locations."));
   }
 
   function renderReputation() {
