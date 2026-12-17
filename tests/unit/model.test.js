@@ -704,6 +704,45 @@ describe("Party roster, portraits and unique companions", () => {
     expect(Model.rosterPcs(doc).includes(alpha)).toBeTruthy();
   });
 
+  // Real saves keep an old <nonPartyCnpcs> copy of a companion after they
+  // rejoin the squad (Cordite level 17 in <pcs>, level 15 still at HQ).
+  const staleSave = () => Fixtures.doc(
+    `<save><version>0.91</version><pcs>${makeRanger("Alpha", "M_01", 19)}${makeComp(5, "BCK_IroncladCordite", 17)}</pcs>` +
+    `<rosterpcs></rosterpcs>` +
+    `<nonPartyCnpcs>${makeComp(12, "BCK_JodieBell", 16)}${makeComp(5, "BCK_IroncladCordite", 15)}</nonPartyCnpcs>` +
+    `<hostInventory></hostInventory><globals>` +
+      `<global><k>G_CompanionStatus_Cordite</k><v>1</v></global>` +
+      `<global><k>G_CompanionStatus_FirstDriver</k><v>2</v></global>` +
+    `</globals></save>`);
+
+  it("treats an HQ copy of a companion who is in the squad as stale", () => {
+    const doc = staleSave();
+    const [jodie, staleCordite] = Model.nonPartyCnpcs(doc);
+    expect(Model.isStaleCnpc(staleCordite)).toBeTruthy();
+    expect(Model.isStaleCnpc(jodie)).toBeFalsy();
+    expect(Model.hqCnpcs(doc)).toEqual([jodie]);
+    const r = Model.companionRoster(doc);
+    expect(r.hqCount).toBe(1);
+    expect(r.entries.find(e => e.id === "5").state).toBe("active");
+    expect(r.entries.find(e => e.id === "12").state).toBe("hq");
+  });
+
+  it("swaps companions without leaving duplicates and uses Jodie's FirstDriver status", () => {
+    const doc = staleSave();
+    const cordite = Model.pcs(doc)[1];
+    const jodie = Model.nonPartyCnpcs(doc)[0];
+    Model.addToSquad(doc, jodie);
+    Model.moveToReserve(doc, cordite);
+    const ids = el => el.map(p => text(p, "companionId"));
+    expect(ids(Model.pcs(doc))).toEqual(["-1", "12"]);
+    expect(ids(Model.nonPartyCnpcs(doc))).toEqual(["5"]);
+    expect(Model.nonPartyCnpcs(doc)[0]).toBe(cordite);
+    expect(text(cordite, "level")).toBe("17");
+    expect(Model.getGlobal(doc, "G_CompanionStatus_Cordite")).toBe("2");
+    expect(Model.getGlobal(doc, "G_CompanionStatus_FirstDriver")).toBe("1");
+    expect(Model.getGlobal(doc, "G_CompanionStatus_Jodie")).toBe(undefined);
+  });
+
   it("allows going over the 6-member cap and reports overCap", () => {
     const six = Array.from({ length: 6 }, (_, i) => makeRanger("R" + (i + 1), "M_0" + (i + 1))).join("");
     const doc = Fixtures.doc(`<save><version>0.91</version><pcs>${six}</pcs><rosterpcs>${makeRanger("Seventh", "F_07")}</rosterpcs><hostInventory></hostInventory><globals></globals></save>`);

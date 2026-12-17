@@ -415,7 +415,8 @@ const SimpleEditor = (() => {
     const compStateByPc = new Map(compRoster.entries.filter(e => e.pc).map(e => [e.pc, e.state]));
     const reserveItems = [
       ...roster.map((pc, i) => ({ pc, pool: "roster", i, kind: "Ranger" })),
-      ...cnpcs.map((pc, i) => ({ pc, pool: "cnpc", i, kind: compStateByPc.get(pc) === "left" ? "Left party" : "Companion" })),
+      ...cnpcs.map((pc, i) => ({ pc, pool: "cnpc", i, kind: compStateByPc.get(pc) === "left" ? "Left party" : "Companion" }))
+        .filter(item => !Model.isStaleCnpc(item.pc)),
     ];
     return { active, roster, cnpcs, compRoster, current, compStateByPc, reserveItems };
   }

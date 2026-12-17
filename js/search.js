@@ -23,6 +23,7 @@ const QuickSearch = (() => {
       out.push(jumpTo(Model.pcName(pc, i), "At Ranger HQ (Ranger)", { view: "squad", pool: "roster", pc: i }, "reserve hq roster"));
     });
     Model.nonPartyCnpcs(doc).forEach((pc, i) => {
+      if (Model.isStaleCnpc(pc)) return;
       out.push(jumpTo(Model.pcName(pc, i), "At Ranger HQ (Companion)", { view: "squad", pool: "cnpc", pc: i }, "reserve hq companion"));
     });
     out.push(

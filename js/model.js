@@ -165,7 +165,7 @@ const Model = (() => {
     { id: "7",  name: "Lucia Wesson",     followerPcName: "Lucia Wesson",     wiki: "Lucia Wesson",     bck: "BCK_LuciaWesson",     statusKey: "G_CompanionStatus_Lucia",    where: "Downtown Colorado Springs",
       leaveKeys: ["G_Lucia_LeavePartySequenceTriggered"], warningPrefixes: ["G_Lucia_AttackWarnings_"],
       metPatterns: [/^a2001_luciawessongunslinger_/i, /^a2001_Gunslinger_/i, /^a3001_Lucia/i, /^a5001_Lucia_/i, /^G_Lucia_/i] },
-    { id: "12", name: "Jodie Bell",       followerPcName: "Pvt. Jodie Bell",  wiki: "Jodie Bell",       bck: "BCK_JodieBell",       statusKey: "G_CompanionStatus_Jodie",    where: "Ambush Site / Ranger HQ",
+    { id: "12", name: "Jodie Bell",       followerPcName: "Pvt. Jodie Bell",  wiki: "Jodie Bell",       bck: "BCK_JodieBell",       statusKey: "G_CompanionStatus_FirstDriver", altStatusKeys: ["G_CompanionStatus_Jodie"], where: "Ambush Site / Ranger HQ",
       deadKeys: ["m2001_FirstDriver_Dead"],
       metPatterns: [/^m2001_FirstDriver/i, /^a1001_Jodie/i, /^G_Jodie_/i] },
     { id: "10", name: "Scotchmo",         followerPcName: "Scotchmo",         wiki: "Scotchmo",         bck: "BCK_Scotchmo",        statusKey: "G_CompanionStatus_Scotchmo", where: "Ranger HQ Mess Hall",
@@ -191,12 +191,27 @@ const Model = (() => {
   function allReservePcs(doc) {
     return [
       ...rosterPcs(doc).map(pc => ({ pc, source: "roster" })),
-      ...nonPartyCnpcs(doc).map(pc => ({ pc, source: "cnpc" })),
+      ...hqCnpcs(doc).map(pc => ({ pc, source: "cnpc" })),
     ];
   }
   function isCompanion(pc) {
     const cid = text(pc, "companionId");
     return cid !== "" && cid !== "-1";
+  }
+  // The game doesn't remove a companion's <nonPartyCnpcs> entry when they
+  // rejoin the squad, so a save can hold an old HQ copy of someone who is
+  // actually in <pcs>. That copy is stale and isn't really at Ranger HQ.
+  function isStaleCnpc(pc) {
+    if (pcLocation(pc) !== "cnpc" || !isCompanion(pc)) return false;
+    const cid = text(pc, "companionId");
+    return pcs(pc.ownerDocument).some(p => text(p, "companionId") === cid);
+  }
+  // Companions and Rangers actually waiting at Ranger HQ (stale copies left out).
+  function hqCnpcs(doc) { return nonPartyCnpcs(doc).filter(pc => !isStaleCnpc(pc)); }
+  function companionStatusKeys(comp) { return [comp.statusKey, ...(comp.altStatusKeys || [])]; }
+  function setCompanionStatus(doc, comp, v) {
+    const keys = companionStatusKeys(comp);
+    for (const k of keys) if (k === comp.statusKey || getGlobal(doc, k) !== undefined) setGlobal(doc, k, v);
   }
   function companionInfo(pc) {
     const cid = text(pc, "companionId");
@@ -249,7 +264,7 @@ const Model = (() => {
     const activeById = new Map();
     for (const pc of pcs(doc)) if (isCompanion(pc)) activeById.set(text(pc, "companionId"), pc);
     const reserveById = new Map();
-    for (const pc of nonPartyCnpcs(doc)) if (isCompanion(pc)) reserveById.set(text(pc, "companionId"), pc);
+    for (const pc of hqCnpcs(doc)) if (isCompanion(pc)) reserveById.set(text(pc, "companionId"), pc);
     const globals = listGlobals(doc);
     const globalMap = new Map(globals.map(g => [g.k, g.v]));
     const isTruthyFlag = k => { const v = globalMap.get(k); return v !== undefined && v !== "" && v !== "0"; };
@@ -257,7 +272,7 @@ const Model = (() => {
     const entries = COMPANIONS.map(comp => {
       const activePc = activeById.get(comp.id) || null;
       const reservePc = reserveById.get(comp.id) || null;
-      const statusVal = globalMap.get(comp.statusKey);
+      const statusVal = companionStatusKeys(comp).map(k => globalMap.get(k)).find(v => v !== undefined);
       const portrait = companionPortrait(comp);
 
       if (activePc) return { ...comp, state: "active", pc: activePc, portrait, canMove: true };
@@ -315,13 +330,19 @@ const Model = (() => {
     const lead = pcs(doc)[0];
     if (lead) copyPlacement(lead, pc);
     ensure(rootOf(doc), "pcs").append(pc);
+    if (isCompanion(pc)) removeCnpcCopies(doc, text(pc, "companionId"));
     const comp = companionInfo(pc);
     if (comp) {
-      setGlobal(doc, comp.statusKey, "1");
+      setCompanionStatus(doc, comp, "1");
       clearCompanionLeaveFlags(doc, comp);
     }
     const count = pcs(doc).length;
     return { pc, count, overCap: count > GAME_PARTY_CAP };
+  }
+
+  // Drops every <nonPartyCnpcs> entry for a companion who is now in <pcs>.
+  function removeCnpcCopies(doc, cid) {
+    for (const p of nonPartyCnpcs(doc)) if (text(p, "companionId") === cid) p.remove();
   }
 
   // Moves an active squad member into reserve at Ranger HQ: custom/premade
@@ -330,9 +351,14 @@ const Model = (() => {
     if (pcLocation(pc) !== "active") throw new Error(`${pcName(pc)} isn't in the active squad.`);
     if (pcs(doc).length <= 1) throw new Error("You need at least one active squad member.");
     if (isCompanion(pc)) {
-      ensure(rootOf(doc), "nonPartyCnpcs").append(pc);
+      // Take the place of any stale HQ copy so the companion is listed once.
+      const cid = text(pc, "companionId");
+      const stale = nonPartyCnpcs(doc).filter(p => text(p, "companionId") === cid);
+      if (stale.length) stale[0].replaceWith(pc);
+      else ensure(rootOf(doc), "nonPartyCnpcs").append(pc);
+      for (const old of stale.slice(1)) old.remove();
       const comp = companionInfo(pc);
-      if (comp) setGlobal(doc, comp.statusKey, "2");
+      if (comp) setCompanionStatus(doc, comp, "2");
       return { pc, destination: "nonPartyCnpcs", count: pcs(doc).length };
     }
     ensure(rootOf(doc), "rosterpcs").append(pc);
@@ -1148,7 +1174,7 @@ const Model = (() => {
     ensure(rootOf(doc), "pcs").append(pc);
     const comp = companionInfo(pc);
     if (comp) {
-      setGlobal(doc, comp.statusKey, "1");
+      setCompanionStatus(doc, comp, "1");
       clearCompanionLeaveFlags(doc, comp);
     }
     return { pc, warnings, count: pcs(doc).length };
@@ -1515,7 +1541,7 @@ const Model = (() => {
     getGlobal, setGlobal, deleteGlobal, listGlobals, PARTY_STATS, reputations,
     makeItem, addInventoryItem, isStackable, MAX_COPIES, splitStack, duplicateItem, getScrap, setScrap, itemCategory, ITEM_CATEGORIES, isInventoryCode,
     ATTRIBUTES, SKILLS, COMBAT_SHOOTING, GAME_PARTY_CAP, COMPANIONS,
-    pcs, rosterPcs, nonPartyCnpcs, allReservePcs, isCompanion, companionInfo, pcLocation, pcName, pcIdentity, pcPortrait, companionPortrait, companionRoster,
+    pcs, rosterPcs, nonPartyCnpcs, hqCnpcs, isStaleCnpc, allReservePcs, isCompanion, companionInfo, pcLocation, pcName, pcIdentity, pcPortrait, companionPortrait, companionRoster,
     addToSquad, moveToReserve, setAllAttributes, findSkill, setSkill,
     SKILL_RANK_COSTS, SKILL_CUMULATIVE_COSTS, skillPointCost, attributePointCost, spendAvailablePoints,
     PERK_ABILITIES, perkLaneInfo, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
