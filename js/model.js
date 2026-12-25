@@ -380,11 +380,11 @@ const Model = (() => {
     return b - a;
   }
 
-  // The game gives 1 skill point, once, for each even Intelligence rank
-  // (2, 4, 6, 8, 10). Negative when Intelligence is lowered.
+  // The game gives 1 skill point, once, for each Intelligence rank above 1
+  // (only even ranks before patch 1.3.0). Negative when Intelligence is lowered.
   function intelligenceSkillPoints(fromLevel, toLevel) {
     const rank = v => Math.min(10, Math.max(1, Math.trunc(Number(v) || 1)));
-    return Math.floor(rank(toLevel) / 2) - Math.floor(rank(fromLevel) / 2);
+    return rank(toLevel) - rank(fromLevel);
   }
 
   // Deducts or refunds unspent attribute, skill or perk points when a

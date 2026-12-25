@@ -702,12 +702,12 @@ export function endToEnd({ savePath }) {
     await page.click(".skill-row[data-skill-id='80'] button[title='Remove Sniper Rifles']");
     equal(await perkPoints(), "1", "removing the skill refunds its perk");
     check(await page.evaluate(() => Model.hasPerk(Model.pcs(App.save.doc)[0], "PRK_Generic_Healthy")), "other perks stay");
-    // Intelligence 7 -> 8 gives 1 skill point; going to 9 gives none; back to 7 takes it away.
+    // Intelligence 7 -> 8 gives 1 skill point, 9 gives another; back to 7 takes both away.
     await page.fill("[data-focus=skillpoints] input", "5");
     const int = n => page.click(`.attr-row[data-attr='intelligence'] .wl-seg[aria-label='Intelligence ${n}']`);
-    await int(8); equal(await skillPoints(), "6", "even rank gives a skill point");
-    await int(9); equal(await skillPoints(), "6", "odd rank gives none");
-    await int(7); equal(await skillPoints(), "5", "lowering takes it back");
+    await int(8); equal(await skillPoints(), "6", "rank 8 gives a skill point");
+    await int(9); equal(await skillPoints(), "7", "rank 9 gives another");
+    await int(7); equal(await skillPoints(), "5", "lowering takes them back");
     await page.fill("[data-focus=skillpoints] input", "0");
     await int(5); equal(await skillPoints(), "0", "never below zero");
     await int(7); equal(await skillPoints(), "0", "no point conjured by going down and up");

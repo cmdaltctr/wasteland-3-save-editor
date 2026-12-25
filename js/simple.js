@@ -745,7 +745,7 @@ const SimpleEditor = (() => {
 
     return el("section.card.stat-card", { dataset: { section: "Attributes" } },
       head,
-      el("p.hint", "Intelligence also gives 1 skill point at each even rank (2, 4, 6, 8, 10), as in game. Lowering it takes that point back."),
+      el("p.hint", "Each Intelligence rank also gives 1 skill point, as in game. Lowering it takes that point back."),
       el("div.attr-bars", rows),
       el("div.row-actions", el("button.btn", { type: "button", dataset: { key: "set-all-10" }, onclick: setAll }, "Set all to 10")));
   }

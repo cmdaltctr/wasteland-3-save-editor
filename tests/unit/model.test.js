@@ -866,9 +866,10 @@ describe("Attribute and skill point costs", () => {
     expect(text(pc, "availableSkillPoints")).toBe("3");
   });
 
-  it("gives a skill point at each even Intelligence rank only", () => {
-    expect([2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => Model.intelligenceSkillPoints(n - 1, n))).toEqual([1, 0, 1, 0, 1, 0, 1, 0, 1]);
-    expect(Model.intelligenceSkillPoints(10, 1)).toBe(-5);
+  it("gives a skill point at every Intelligence rank", () => {
+    expect([2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => Model.intelligenceSkillPoints(n - 1, n))).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(Model.intelligenceSkillPoints(8, 10)).toBe(2); // seen in a real save
+    expect(Model.intelligenceSkillPoints(10, 1)).toBe(-9);
     expect(Model.intelligenceSkillPoints(6, 5)).toBe(-1);
   });
 
