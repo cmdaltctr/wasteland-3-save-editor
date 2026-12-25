@@ -590,10 +590,34 @@ const SimpleEditor = (() => {
     const str = String(value);
     const badge = root && root.querySelector(`[data-points="${kind}"]`);
     if (badge) badge.textContent = str;
-    const focusKey = kind === "attr" ? "attrpoints" : "skillpoints";
+    const focusKey = { attr: "attrpoints", skill: "skillpoints", perk: "perkpoints" }[kind];
     const box = root && root.querySelector(`[data-focus="${focusKey}"] input`);
     if (box && box !== document.activeElement) box.showValue(str);
   }
+
+  // Adds a perk, spending an unspent perk point if there is one.
+  function buyPerk(pc, code) {
+    const res = Model.addPerk(pc, code);
+    const spent = res.added && Model.perkCostsPoint(code)
+      ? Model.spendAvailablePoints(pc, "perkPoints", 1, { tracker: unpaidPoints, key: "perk:" + code }).spent : 0;
+    return { ...res, spent };
+  }
+
+  // Removes a perk and gives its perk point back, unless it was added here for free.
+  function refundPerk(pc, code) {
+    const opened = openedPc(pc);
+    const owned = !!opened && Model.hasPerk(opened, code);
+    // Without an opened copy to compare with, the ability is taken to be the perk's.
+    const res = Model.removePerk(pc, code, { withAbility: owned || !opened });
+    const refunded = res.removed && Model.perkCostsPoint(code)
+      ? Model.spendAvailablePoints(pc, "perkPoints", -1, {
+        tracker: unpaidPoints, key: "perk:" + code, maxFree: owned ? 0 : 1,
+      }).refunded : 0;
+    return { ...res, refunded };
+  }
+  const refundPerks = (pc, codes) => codes.reduce((n, code) => n + refundPerk(pc, code).refunded, 0);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const perkDesc = code => (codeInfo(code) || {}).desc || "";
 
   function formatCostPill(pill, cost, remaining) {
     if (!cost) { pill.hidden = true; pill.textContent = ""; pill.className = "cost-pill"; return; }
@@ -664,6 +688,14 @@ const SimpleEditor = (() => {
         tracker: unpaidPoints, key: "attr:" + a, maxFree,
       });
       syncPointsDisplay("attr", res.remaining);
+      if (a === "intelligence") {
+        const gain = Model.intelligenceSkillPoints(oldVal, nextVal);
+        const skillRes = Model.spendAvailablePoints(pc, "availableSkillPoints", -gain, {
+          tracker: unpaidPoints, key: "int",
+          maxFree: opened ? Model.intelligenceSkillPoints(oldVal, text(opened, a)) : undefined,
+        });
+        syncPointsDisplay("skill", skillRes.remaining);
+      }
       return true;
     };
     const setAll = () => {
@@ -713,6 +745,7 @@ const SimpleEditor = (() => {
 
     return el("section.card.stat-card", { dataset: { section: "Attributes" } },
       head,
+      el("p.hint", "Intelligence also gives 1 skill point at each even rank (2, 4, 6, 8, 10), as in game. Lowering it takes that point back."),
       el("div.attr-bars", rows),
       el("div.row-actions", el("button.btn", { type: "button", dataset: { key: "set-all-10" }, onclick: setAll }, "Set all to 10")));
   }
@@ -855,6 +888,22 @@ const SimpleEditor = (() => {
         smallButton("Undo and give skill points instead", putBack));
     });
 
+    // Perks from the opened save whose skill is now too low. Perks added here
+    // are left to the warning in the perks card.
+    const orphanWarning = liveWarning(() => {
+      const orphans = Model.unmetPerks(pc, perkDesc).filter(code => !opened || Model.hasPerk(opened, code));
+      if (!orphans.length) return null;
+      const one = orphans.length === 1;
+      const giveBack = () => {
+        const points = refundPerks(pc, orphans);
+        done(`Removed ${plural(orphans.length, "perk")} and gave back ${plural(points, "perk point")}`);
+        goSection("Basics", "perkpoints");
+      };
+      return caution(`${plural(orphans.length, "perk")} no longer ${one ? "has" : "have"} the skill level ${one ? "it needs" : "they need"}: ${orphans.map(displayName).join(", ")}.`,
+        `The game won't give ${one ? "its perk point" : "their perk points"} back by itself. `,
+        smallButton(`Remove ${one ? "it" : "them"} and get ${plural(orphans.length, "perk point")} back`, giveBack));
+    });
+
     const learnedRows = rows.map(row => {
       const id = skillId(row);
       const name = skillName(row);
@@ -869,6 +918,7 @@ const SimpleEditor = (() => {
         adjustSkillPoints(id, oldVal, nextVal, levelFrom(row));
         syncPerkLaneSkill(id, parseInt(nextVal, 10) || 0);
         warning.refresh();
+        orphanWarning.refresh();
         return true;
       };
       const made = numberInput(cur, v => {
@@ -890,7 +940,13 @@ const SimpleEditor = (() => {
         const oldVal = parseInt(text(row, "level"), 10) || 0;
         const res = adjustSkillPoints(id, oldVal, 0, levelFrom(row));
         row.remove();
-        done(res.refunded ? `Removed ${name} (+${res.refunded} skill ${res.refunded === 1 ? "pt" : "pts"})` : "Removed " + name);
+        const lost = Model.unmetPerks(pc, perkDesc).filter(code => Model.perkLaneInfo(code).skillId === id);
+        const perkPts = refundPerks(pc, lost);
+        const gains = [
+          res.refunded ? `+${plural(res.refunded, "skill pt")}` : "",
+          perkPts ? `+${plural(perkPts, "perk pt")}` : "",
+        ].filter(Boolean).join(", ");
+        done(`Removed ${name}${lost.length ? ` and ${plural(lost.length, "perk")}` : ""}${gains ? ` (${gains})` : ""}`);
       };
       return el("div.row.skill-row", { dataset: { skillId: id } },
         el("div.skill-top",
@@ -974,9 +1030,10 @@ const SimpleEditor = (() => {
 
     return el("section.card.stat-card", { dataset: { section: "Skills" } },
       head,
-      el("p.hint", "Raising a skill here deducts skill points using game costs (ranks 1-3 = 1 pt, 4-5 = 2 pts, 6-7 = 3 pts, 8 = 4 pts, 9 = 5 pts, 10 = 6 pts) and lowering refunds them. Raising a skill here doesn't unlock its recipes or perk slots; give skill points in ",
+      el("p.hint", "Raising a skill here deducts skill points using game costs (ranks 1-3 = 1 pt, 4-5 = 2 pts, 6-7 = 3 pts, 8 = 4 pts, 9 = 5 pts, 10 = 6 pts) and lowering refunds them. Removing a skill also removes its perks and gives their perk points back. Raising a skill here doesn't unlock its recipes or perk slots; give skill points in ",
         toSection("Basics", "Basics", "skillpoints"), " and spend them in game for those."),
       warning.box,
+      orphanWarning.box,
       el("div.learned-head", el("span.label", `Learned skills (${rows.length})`)),
       rows.length ? el("div.rows.skill-rows", learnedRows) : el("p.muted", "No skills yet. Click any skill below to learn it."),
       otherSection);
@@ -1012,13 +1069,13 @@ const SimpleEditor = (() => {
     const toggleTrait = (prefix, code) => {
       const on = perkSet.has(code);
       if (on) {
-        const { ability } = Model.removePerk(pc, code);
-        done(ability ? `Removed ${displayName(code)} and its ability` : `Removed ${displayName(code)}`);
+        const { ability, refunded } = refundPerk(pc, code);
+        done(`Removed ${displayName(code)}${ability ? " and its ability" : ""}${refunded ? " (+1 perk pt)" : ""}`);
       } else {
         if (prefix === "QRK_" && perkSet.has("QRK_None")) Model.removePerk(pc, "QRK_None");
-        const { added, ability } = Model.addPerk(pc, code);
+        const { added, ability, spent } = buyPerk(pc, code);
         if (!added) return;
-        done(ability ? `Added ${displayName(code)} and its ability ${displayName(ability)}` : `Added ${displayName(code)}`);
+        done(`Added ${displayName(code)}${ability ? ` and its ability ${displayName(ability)}` : ""}${spent ? " (-1 perk pt)" : ""}`);
       }
     };
 
@@ -1124,9 +1181,9 @@ const SimpleEditor = (() => {
       thumbs: true,
       addLabel: "Add perk",
       onPick: code => {
-        const { added, ability } = Model.addPerk(pc, code);
+        const { added, ability, spent } = buyPerk(pc, code);
         if (!added) return;
-        done(ability ? `Added ${displayName(code)} and its ability ${displayName(ability)}` : `Added ${displayName(code)}`);
+        done(`Added ${displayName(code)}${ability ? ` and its ability ${displayName(ability)}` : ""}${spent ? " (-1 perk pt)" : ""}`);
       },
     });
 
@@ -1256,21 +1313,25 @@ const SimpleEditor = (() => {
 
     const opened = openedPc(pc);
     const openedPerks = new Set(opened ? perkNames(opened) : []);
-    const added = opened ? normal.filter(c => !openedPerks.has(c)) : [];
+    const added = opened ? normal.filter(c => !openedPerks.has(c) && Model.perkCostsPoint(c)) : [];
     const one = added.length === 1;
     const swapForPoints = () => {
-      for (const code of added) Model.removePerk(pc, code);
+      for (const code of added) {
+        Model.removePerk(pc, code);
+        const free = unpaidPoints.get(pc);
+        if (free) free.delete("perk:" + code);
+      }
       setText(pc, "perkPoints", String(Math.min(Model.INT_MAX, +text(pc, "perkPoints") + added.length)));
       done(`Removed ${one ? displayName(added[0]) : added.length + " perks"} and gave ${added.length} perk point${one ? "" : "s"}`);
       goSection("Basics", "perkpoints");
     };
     const warning = added.length ? caution(
-      one ? `${displayName(added[0])} skips the game's requirements.` : `${added.length} perks skip the game's requirements.`,
-      "No skill level check, and no perk point spent. ",
+      one ? `${displayName(added[0])} was added here, not in game.` : `${added.length} perks were added here, not in game.`,
+      "Skill levels aren't checked, and a perk is free if there was no unspent perk point. ",
       smallButton(one ? "Swap it for a perk point" : `Swap them for ${added.length} perk points`, swapForPoints)) : null;
 
     return card("Background, quirk & perks",
-      el("p.hint", "Click any background, quirk or perk to turn it on or off. You can enable more than one background or quirk; the in-game sheet only shows one name, but all effects apply. Perks added here skip skill requirements and cost no perk point (or give perk points in ",
+      el("p.hint", "Click any background, quirk or perk to turn it on or off. You can enable more than one background or quirk; the in-game sheet only shows one name, but all effects apply. Adding a perk skips its skill requirement and spends an unspent perk point, or is free if there are none. Removing one gives its point back. Story and Ranger HQ reward perks never cost a point. (To pick perks in game instead, give perk points in ",
         toSection("Basics", "Basics", "perkpoints"), ")."),
       warning,
       traitGridSection("Backgrounds", "BCK_", bckCodes, activeBcks, "Filter backgrounds by name or bonus…", "No background selected."),

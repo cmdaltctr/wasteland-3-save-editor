@@ -380,7 +380,14 @@ const Model = (() => {
     return b - a;
   }
 
-  // Deducts or refunds availableAttributePoints / availableSkillPoints when a
+  // The game gives 1 skill point, once, for each even Intelligence rank
+  // (2, 4, 6, 8, 10). Negative when Intelligence is lowered.
+  function intelligenceSkillPoints(fromLevel, toLevel) {
+    const rank = v => Math.min(10, Math.max(1, Math.trunc(Number(v) || 1)));
+    return Math.floor(rank(toLevel) / 2) - Math.floor(rank(fromLevel) / 2);
+  }
+
+  // Deducts or refunds unspent attribute, skill or perk points when a
   // stat changes. If a stat is raised beyond available points, unpaid points
   // are tracked per (pc, statKey) so lowering it back does not conjure extra
   // points, while lowering a pre-existing stat still refunds real points.
@@ -507,6 +514,21 @@ const Model = (() => {
     return { laneKey: "special", laneLabel: "Special & story rewards", skillId: null, reqLevel: 0, cleanDesc: desc || "" };
   }
 
+  // Skill and General perks cost 1 perk point. Story and Ranger HQ rewards are free.
+  function perkCostsPoint(code) {
+    return /^PRK_/.test(code) && perkLaneInfo(code).laneKey !== "special";
+  }
+  // Perks the character still has although their skill is now too low. The game
+  // keeps them in the save without giving their perk points back.
+  function unmetPerks(pc, descOf) {
+    return perkNodes(pc).map(p => text(p, "perkname")).filter(code => {
+      const lane = perkLaneInfo(code, descOf(code));
+      if (!lane.skillId) return false;
+      const skill = findSkill(pc, lane.skillId);
+      return (skill ? parseInt(text(skill, "level"), 10) || 0 : 0) < Math.max(1, lane.reqLevel);
+    });
+  }
+
   function perkNodes(pc) { return children(child(pc, "perks"), "perk"); }
   function hasPerk(pc, code) { return perkNodes(pc).some(p => text(p, "perkname") === code); }
   function abilities(pc) { return children(child(pc, "abilities"), "ability"); }
@@ -521,7 +543,8 @@ const Model = (() => {
     if (a) a.remove();
     return !!a;
   }
-  // Removing a perk only removes an ability that was added with it here.
+  // Removing a perk only removes an ability that was added with it here, unless
+  // withAbility is set (used when the perk's point is given back).
   const abilitiesAddedWithPerk = new WeakMap();
   function addPerk(pc, code) {
     if (hasPerk(pc, code)) return { added: false, ability: null };
@@ -537,14 +560,14 @@ const Model = (() => {
     }
     return { added: true, ability: null };
   }
-  function removePerk(pc, code) {
+  function removePerk(pc, code, { withAbility = false } = {}) {
     const p = perkNodes(pc).find(x => text(x, "perkname") === code);
     if (!p) return { removed: false, ability: null };
     p.remove();
     const abl = PERK_ABILITIES[code];
     const ours = abilitiesAddedWithPerk.get(pc);
     // Not forgotten here, so undo then remove again still takes the ability.
-    if (abl && ours && ours.has(abl)) {
+    if (abl && (withAbility || (ours && ours.has(abl)))) {
       return { removed: true, ability: removeAbility(pc, abl) ? abl : null };
     }
     return { removed: true, ability: null };
@@ -1543,8 +1566,8 @@ const Model = (() => {
     ATTRIBUTES, SKILLS, COMBAT_SHOOTING, GAME_PARTY_CAP, COMPANIONS,
     pcs, rosterPcs, nonPartyCnpcs, hqCnpcs, isStaleCnpc, allReservePcs, isCompanion, companionInfo, pcLocation, pcName, pcIdentity, pcPortrait, companionPortrait, companionRoster,
     addToSquad, moveToReserve, setAllAttributes, findSkill, setSkill,
-    SKILL_RANK_COSTS, SKILL_CUMULATIVE_COSTS, skillPointCost, attributePointCost, spendAvailablePoints,
-    PERK_ABILITIES, perkLaneInfo, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
+    SKILL_RANK_COSTS, SKILL_CUMULATIVE_COSTS, skillPointCost, attributePointCost, intelligenceSkillPoints, spendAvailablePoints,
+    PERK_ABILITIES, perkLaneInfo, perkCostsPoint, unmetPerks, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
     FOLLOWERS, followers, animalCompanions, followerInfo, followerPortrait, followerOwnerName, followerOwnerPc, followerRoster, addOrReviveFollower, reassignFollower, removeFollower,
     GEAR_SLOTS, slotLabel, equipped, equip, equipNew, unequip, outfitOptions,

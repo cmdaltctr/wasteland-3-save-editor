@@ -866,6 +866,27 @@ describe("Attribute and skill point costs", () => {
     expect(text(pc, "availableSkillPoints")).toBe("3");
   });
 
+  it("gives a skill point at each even Intelligence rank only", () => {
+    expect([2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => Model.intelligenceSkillPoints(n - 1, n))).toEqual([1, 0, 1, 0, 1, 0, 1, 0, 1]);
+    expect(Model.intelligenceSkillPoints(10, 1)).toBe(-5);
+    expect(Model.intelligenceSkillPoints(6, 5)).toBe(-1);
+  });
+
+  it("knows which perks cost a point and which have lost their skill", () => {
+    const desc = code => (codeInfo(code) || {}).desc || "";
+    expect(["PRK_BigGuns_MoveUp", "PRK_ToasterRepair_ToasterExpert", "PRK_Generic_Healthy"].every(Model.perkCostsPoint)).toBeTruthy();
+    expect(["PRK_CyborgTech", "PRK_Toaster_Illuminati", "PRK_RangerHQ_TunedUp", "PRK_Zoltar_Precognition", "BCK_Bookworm", "QRK_None"].some(Model.perkCostsPoint)).toBeFalsy();
+    const pc = pcAt(0);
+    expect(Model.unmetPerks(pc, desc)).toEqual([]);
+    Model.addPerk(pc, "PRK_CyborgTech");
+    Model.addPerk(pc, "PRK_ArmorModding_EfficientArmorer"); // no level in its description
+    Model.setSkill(pc, "80", 1);
+    expect(Model.unmetPerks(pc, desc)).toEqual(["PRK_SniperRifles_MarkTarget", "PRK_ArmorModding_EfficientArmorer"]);
+    Model.setSkill(pc, "80", 2);
+    Model.setSkill(pc, "560", 1);
+    expect(Model.unmetPerks(pc, desc)).toEqual([]);
+  });
+
   it("maps every non-dev perk to a skill lane, General, or Special with level order", () => {
     const moveUp = Model.perkLaneInfo("PRK_BigGuns_MoveUp", "Big Guns 2: Gain +0.5 Combat Speed.");
     expect(moveUp).toEqual({ laneKey: "skill:30", laneLabel: "Big Guns", skillId: "30", reqLevel: 2, cleanDesc: "Gain +0.5 Combat Speed." });

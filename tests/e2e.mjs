@@ -88,7 +88,7 @@ export function endToEnd({ savePath }) {
     await perks.locator("input[placeholder^='Find a perk']").fill("rally");
     await perks.locator("[role=option]").first().click();
     await perks.locator("button:has-text('Add perk')").click();
-    check(/skips the game's requirements/.test(await perks.locator(".caution").textContent()), "warning after adding");
+    check(/was added here, not in game/.test(await perks.locator(".caution").textContent()), "warning after adding");
     await perks.locator(".caution button").click();
     equal(+(await page.inputValue("[data-focus=perkpoints] input")), points + 1, "one perk point given");
     check(!(await page.locator("section[data-section='Background, quirk & perks'] .caution").count()), "warning gone");
@@ -104,12 +104,12 @@ export function endToEnd({ savePath }) {
     await perks().locator(".caution button").click();
     check(!(await perks().locator(".caution").count()), "gone after swapping for a point");
     await page.click("#undoBtn");
-    check(/skips the game's requirements/.test(await perks().locator(".caution").textContent()), "back after undo");
+    check(/was added here, not in game/.test(await perks().locator(".caution").textContent()), "back after undo");
     await page.selectOption("#viewSelect", "raw");
     await page.waitForFunction(() => (document.querySelector(".raw-fallback") || {}).value?.includes("PRK_"));
     await page.$eval(".raw-fallback", t => { t.value = t.value.replace("<difficulty>3</difficulty>", "<difficulty>2</difficulty>"); t.dispatchEvent(new Event("input")); });
     await page.selectOption("#viewSelect", "simple");
-    check(/skips the game's requirements/.test(await perks().locator(".caution").textContent()), "still there after the raw edit");
+    check(/was added here, not in game/.test(await perks().locator(".caution").textContent()), "still there after the raw edit");
   });
 
   test("no false 'not downloaded' warning after undoing everything", async page => {
@@ -651,8 +651,8 @@ export function endToEnd({ savePath }) {
     await openFixture(page);
     await page.fill("[data-focus=attrpoints] input", "3");
     await page.fill("[data-focus=skillpoints] input", "10");
-    // Coordination starts at 4 -> raise to 6 (costs 2) -> 1 attribute point left.
-    await page.click(".attr-row[data-attr='coordination'] .wl-seg[aria-label='Coordination 6']");
+    // Speed starts at 5 -> raise to 7 (costs 2) -> 1 attribute point left.
+    await page.click(".attr-row[data-attr='speed'] .wl-seg[aria-label='Speed 7']");
     equal(await page.textContent("[data-points='attr']"), "1", "attribute badge decremented");
     equal(await page.inputValue("[data-focus=attrpoints] input"), "1", "Basics attribute points synced");
     // Sniper Rifles starts at 7 -> raise to 8 (costs 4) -> 6 skill points left; raise to 9 (costs 5) -> 1 left.
@@ -664,6 +664,53 @@ export function endToEnd({ savePath }) {
     await page.click(".skill-row[data-skill-id='80'] .wl-seg[aria-label='Sniper Rifles 7']");
     equal(await page.textContent("[data-points='skill']"), "10", "lowering refunded 9 skill points");
     equal(await page.inputValue("[data-focus=skillpoints] input"), "10", "Basics skill points synced");
+  });
+
+  test("gives perk points back when a perk or its skill goes, and links Intelligence to skill points", async page => {
+    await openFixture(page);
+    const perkPoints = () => page.inputValue("[data-focus=perkpoints] input");
+    const skillPoints = () => page.inputValue("[data-focus=skillpoints] input");
+    const mark = ".perk-node[data-code='PRK_SniperRifles_MarkTarget']";
+    const caution = page.locator("section[data-section='Skills'] .caution");
+    // Fixture Ranger 1: Sniper Rifles 7, Mark Target (needs 2), Healthy, 0 perk points.
+    await page.click(mark);
+    equal(await perkPoints(), "1", "removing a perk gives its point back");
+    check(!(await page.evaluate(() => Model.hasAbility(Model.pcs(App.save.doc)[0], "ABL_MarkTarget"))), "its ability goes too");
+    await page.click(mark);
+    equal(await perkPoints(), "0", "adding it again spends the point");
+    // A perk added with no points is free, so removing it gives nothing.
+    await page.click(".perk-node[data-code='PRK_Generic_Hardened']");
+    equal(await perkPoints(), "0", "free when there are no points");
+    await page.click(".perk-node[data-code='PRK_Generic_Hardened']");
+    equal(await perkPoints(), "0", "no point conjured");
+    // Reward perks never cost or refund a point.
+    await page.click(".perk-node[data-code='PRK_CyborgTech']");
+    await page.click(".perk-node[data-code='PRK_CyborgTech']");
+    equal(await perkPoints(), "0", "reward perk refunds nothing");
+    // Lowering the skill below the perk's level offers the refund, raising it clears the offer.
+    await page.click(".skill-row[data-skill-id='80'] .wl-seg[aria-label='Sniper Rifles 1']");
+    check(/1 perk no longer has/.test(await caution.textContent()), "offers the refund");
+    equal(await perkPoints(), "0", "nothing removed yet");
+    await page.click(".skill-row[data-skill-id='80'] .wl-seg[aria-label='Sniper Rifles 2']");
+    equal(await caution.count(), 0, "gone once the level is met");
+    await page.click(".skill-row[data-skill-id='80'] .wl-seg[aria-label='Sniper Rifles 1']");
+    await caution.locator("button").click();
+    equal(await perkPoints(), "1", "refund given");
+    check(!(await page.evaluate(() => Model.hasPerk(Model.pcs(App.save.doc)[0], "PRK_SniperRifles_MarkTarget"))), "perk removed");
+    await page.click("#undoBtn");
+    // Removing the whole skill does it in one step.
+    await page.click(".skill-row[data-skill-id='80'] button[title='Remove Sniper Rifles']");
+    equal(await perkPoints(), "1", "removing the skill refunds its perk");
+    check(await page.evaluate(() => Model.hasPerk(Model.pcs(App.save.doc)[0], "PRK_Generic_Healthy")), "other perks stay");
+    // Intelligence 7 -> 8 gives 1 skill point; going to 9 gives none; back to 7 takes it away.
+    await page.fill("[data-focus=skillpoints] input", "5");
+    const int = n => page.click(`.attr-row[data-attr='intelligence'] .wl-seg[aria-label='Intelligence ${n}']`);
+    await int(8); equal(await skillPoints(), "6", "even rank gives a skill point");
+    await int(9); equal(await skillPoints(), "6", "odd rank gives none");
+    await int(7); equal(await skillPoints(), "5", "lowering takes it back");
+    await page.fill("[data-focus=skillpoints] input", "0");
+    await int(5); equal(await skillPoints(), "0", "never below zero");
+    await int(7); equal(await skillPoints(), "0", "no point conjured by going down and up");
   });
 
   test("groups perks into ordered horizontal skill lanes and highlights matching skills", async page => {
