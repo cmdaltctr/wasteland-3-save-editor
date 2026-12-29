@@ -311,6 +311,59 @@ export function endToEnd({ savePath }) {
     check(invXml.includes("ITM_WeaponMod_Ranged_Barrel_Tier1-1"), "replaced mod returned to inventory");
   });
 
+  test("duplicates equipped and modded items into the inventory", async page => {
+    await openFixture(page);
+    await page.click(".subtabs button[data-key='view-equipment']");
+    const row = label => `.row:has(.slot-label:text('${label}'))`;
+    equal(await page.locator(`${row("Helmet")} button[title^=Duplicate]`).count(), 0, "buttons on an empty slot");
+    const weapon = "<templateName>ITM_Equip_Weapon_SniperRifle_Tier6-1_SR2000Argent</templateName>";
+    const barrel = "<mods><mod>ITM_WeaponMod_Ranged_Barrel_Tier2-3</mod></mods>";
+    const inventoryOf = xml => xml.slice(xml.indexOf("<hostInventory>"), xml.indexOf("</hostInventory>"));
+    const copies = xml => inventoryOf(xml).split(weapon).length - 1;
+    const duplicate = `${row("Primary weapon")} button[title='Duplicate to inventory']`;
+
+    await page.click(duplicate);
+    let out = await download(page);
+    equal(copies(out.xml), 1, "copies after duplicating");
+    check(inventoryOf(out.xml).includes(barrel), "copy keeps the mod");
+    check(out.xml.includes(`${weapon}<slot>1</slot>`), "original still equipped");
+    await page.click("#toast button:has-text('Undo')");
+    out = await download(page);
+    equal(copies(out.xml), 0, "copies after undo");
+
+    await page.click(duplicate);
+    await page.click(".subtabs button[data-key='view-inventory']");
+    const card = "[data-section='Modded items (1)'] button[title=Duplicate]";
+    await page.click(card);
+    out = await download(page);
+    equal(copies(out.xml), 2, "copies after duplicating in Modded items");
+    equal(inventoryOf(out.xml).split(barrel).length - 1, 2, "modded copies");
+    await page.click("#toast button:has-text('Undo')");
+    out = await download(page);
+    equal(copies(out.xml), 1, "copies after second undo");
+  });
+
+  test("deletes an equipped item without moving it to the inventory", async page => {
+    await openFixture(page);
+    await page.click(".subtabs button[data-key='view-equipment']");
+    const row = label => `.row:has(.slot-label:text('${label}'))`;
+    equal(await page.locator(`${row("Helmet")} button[title=Delete]`).count(), 0, "delete button on an empty slot");
+    const weapon = "ITM_Equip_Weapon_SniperRifle_Tier6-1_SR2000Argent</templateName><slot>1</slot>";
+    const itemsIn = xml => xml.slice(xml.indexOf("<hostInventory>"), xml.indexOf("</hostInventory>")).split("<item>").length;
+    const before = await download(page);
+    check(before.xml.includes(weapon), "weapon equipped at the start");
+
+    await page.click(`${row("Primary weapon")} button[title=Delete]`);
+    let out = await download(page);
+    check(!out.xml.includes(weapon), "weapon gone from the slot");
+    equal(itemsIn(out.xml), itemsIn(before.xml), "inventory size");
+    equal(await page.locator(`${row("Primary weapon")} button:has-text('Unequip')`).count(), 0, "slot shows as empty");
+
+    await page.click("#toast button:has-text('Undo')");
+    out = await download(page);
+    check(out.xml.includes(weapon), "undo puts it back");
+  });
+
   test("lists changes since the last download", async page => {
     await openFixture(page);
     await page.fill("[data-focus=money] input", "1");

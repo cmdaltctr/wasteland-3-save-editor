@@ -891,6 +891,7 @@ const Model = (() => {
     5: "Outfit (chest)", 6: "Outfit (legs)", 11: "Outfit (headwear)", 12: "Head", 13: "Hair", 14: "Facial hair / face",
     23: "Quick slot 1", 24: "Quick slot 2", 25: "Quick slot 3", 29: "Quick slot 4",
   };
+  const QUICK_SLOTS = [23, 24, 25, 29];
   function slotLabel(slot) {
     const g = GEAR_SLOTS.find(s => s.slot === +slot);
     return g ? g.label : OTHER_SLOTS[slot] || "Slot " + slot;
@@ -900,6 +901,14 @@ const Model = (() => {
     setText(it, "slot", 0);
     const inv = inventory(doc);
     inv.insertBefore(it, inv.firstElementChild);
+  }
+  // Copies an equipped item (mods, loaded ammo and all) into the inventory,
+  // leaving the original in its slot.
+  function duplicateToInventory(doc, it) {
+    const copy = it.cloneNode(true);
+    setText(copy, "uid", uuid());
+    moveToInventory(doc, copy);
+    return copy;
   }
   function checkFitsSlot(slot, code) {
     const def = GEAR_SLOTS.find(s => s.slot === +slot);
@@ -1570,7 +1579,7 @@ const Model = (() => {
     PERK_ABILITIES, perkLaneInfo, perkCostsPoint, unmetPerks, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
     FOLLOWERS, followers, animalCompanions, followerInfo, followerPortrait, followerOwnerName, followerOwnerPc, followerRoster, addOrReviveFollower, reassignFollower, removeFollower,
-    GEAR_SLOTS, slotLabel, equipped, equip, equipNew, unequip, outfitOptions,
+    GEAR_SLOTS, QUICK_SLOTS, slotLabel, equipped, equip, equipNew, unequip, duplicateToInventory, outfitOptions,
     modInfo, modFits, modOptions, itemMods, addMod, addModFromInventory, removeMod,
     vehicleSlot, setVehiclePart, cars, carName,
     COLLECTIONS, collection, getCollection, addToCollection, removeFromCollection, missingFromCollection, collectionFor,

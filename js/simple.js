@@ -1606,6 +1606,20 @@ const SimpleEditor = (() => {
     return el("button.btn", { type: "button", dataset: { key: "mods-" + text(item, "uid") }, onclick: open }, "Mods…");
   }
 
+  // "⧉" for an owned item: the copy, mods included, goes to the inventory.
+  function duplicateButton(item, title, copy) {
+    const run = () => { copy(); done(`Copied ${displayName(text(item, "templateName"))} to inventory`); };
+    return el("button.icon", { type: "button", title, "aria-label": title, dataset: { key: "dup-" + text(item, "uid") }, onclick: run }, "⧉");
+  }
+  const equippedDuplicateButton = item => duplicateButton(item, "Duplicate to inventory", () => Model.duplicateToInventory(doc(), item));
+
+  // "✕" for an equipped item: deletes it and its mods; nothing goes to the inventory.
+  function equippedDeleteButton(item) {
+    const name = displayName(text(item, "templateName"));
+    const run = () => { item.remove(); done("Deleted " + name); };
+    return el("button.icon", { type: "button", title: "Delete", "aria-label": "Delete " + name, dataset: { key: "del-" + text(item, "uid") }, onclick: run }, "✕");
+  }
+
   function renderEquipment(pc) {
     const gearRows = Model.GEAR_SLOTS.map(def => {
       const item = Model.equipped(pc, def.slot);
@@ -1642,7 +1656,9 @@ const SimpleEditor = (() => {
           el("div.row-btns",
             el("button.btn", { type: "button", dataset: { key: "equip-" + def.slot }, onclick: choose }, item ? "Change…" : "Equip…"),
             item ? modsButton(item) : null,
-            item ? el("button.btn", { type: "button", dataset: { key: "unequip-" + def.slot }, onclick: unequip }, "Unequip") : null)),
+            item ? el("button.btn", { type: "button", dataset: { key: "unequip-" + def.slot }, onclick: unequip }, "Unequip") : null,
+            item ? equippedDuplicateButton(item) : null,
+            item ? equippedDeleteButton(item) : null)),
         mods.length ? el("div.mod-cards.mod-cards-indented", mods.map(m => modMiniCard(item, m))) : null);
     });
 
@@ -1662,9 +1678,13 @@ const SimpleEditor = (() => {
           toast("Changed to " + displayName(code), { undo: true });
           return true;
         });
+      // Only quick slots hold inventory items; the rest is appearance.
+      const owned = Model.QUICK_SLOTS.includes(+slot) && Model.isInventoryCode(text(item, "templateName"));
       return el("div.row",
         el("span.slot-label", Model.slotLabel(slot)),
         ...itemLine(item),
+        owned ? equippedDuplicateButton(item) : null,
+        owned ? equippedDeleteButton(item) : null,
         options ? el("button.btn", { type: "button", dataset: { key: "outfit-" + slot }, onclick: swap }, "Change…") : null);
     });
 
@@ -1771,7 +1791,8 @@ const SimpleEditor = (() => {
   function moddedItemsCard(items) {
     const modded = items.filter(i => Model.itemMods(i).length);
     const rows = modded.map(item => el("div.row.has-mods",
-      el("div.row-main", ...itemLine(item), modsButton(item)),
+      el("div.row-main", ...itemLine(item), modsButton(item),
+        duplicateButton(item, "Duplicate", () => Model.duplicateItem(item))),
       el("div.mod-cards", Model.itemMods(item).map(m => modMiniCard(item, m)))));
     return card(`Modded items (${modded.length})`,
       el("p.hint", "Weapons and armour in the inventory that have mods. Equipped gear is on each character's Equipment tab."),

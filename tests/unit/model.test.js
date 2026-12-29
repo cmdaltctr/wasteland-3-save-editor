@@ -211,6 +211,23 @@ describe("Equipment", () => {
     expect(text(inv()[0], "templateName")).toBe("ITM_Equip_Armor_Chest_Light_Tier6-1_RangerArmor");
   });
 
+  it("copies an equipped weapon and its mods into the inventory", () => {
+    const original = Model.equipped(pcAt(0), 1);
+    Model.addMod(original, "ITM_WeaponMod_Ranged_Scope_Tier1-1");
+    Model.addMod(original, "ITM_WeaponMod_Ranged_Magazine_Tier1-1");
+    setText(original, "ammoLoaded", 4);
+    const before = original.outerHTML;
+    const copy = Model.duplicateToInventory(d, original);
+    expect(original.outerHTML).toBe(before);
+    expect(Model.equipped(pcAt(0), 1)).toBe(original);
+    expect(inv()[0]).toBe(copy);
+    expect(text(copy, "slot")).toBe("0");
+    expect(text(copy, "ammoLoaded")).toBe("4");
+    expect(Model.itemMods(copy)).toEqual(Model.itemMods(original));
+    expect(Model.itemMods(copy).length).toBe(3);
+    expect(text(copy, "uid") === text(original, "uid")).toBeFalsy();
+  });
+
   it("offers outfit pieces for the same body part and body type", () => {
     const chest = Model.equipped(pcAt(0), 5);
     const options = Model.outfitOptions(pcAt(0), chest);
