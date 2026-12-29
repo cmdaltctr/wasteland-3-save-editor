@@ -193,7 +193,7 @@ input[type=search] { width: 100%; }
 
 /* Pets & followers */
 .pet-owner-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin-top: 8px; }
+.pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 10px; margin-top: 8px; }
 .pet-card {
   display: flex; align-items: center; gap: 10px; padding: 10px 12px;
   background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
@@ -205,6 +205,11 @@ input[type=search] { width: 100%; }
 .pet-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pet-title-row strong { font-size: 13.5px; }
 .pet-active-row { flex-wrap: wrap; }
+.pets-wrap, .pet-card { min-width: 0; }
+.pet-card .comp-where { white-space: normal; }
+.follower-num-list { max-height: 520px; overflow-y: auto; margin-top: 8px; padding-right: 6px; }
+.follower-num-row[hidden] { display: none; }
+.follower-num { min-width: 34px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Unique companions tracker */
 .companion-grid {

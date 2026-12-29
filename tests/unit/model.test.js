@@ -837,6 +837,32 @@ describe("Pets & followers", () => {
     expect(Model.hasStatusEffect(coyote, "EFF_AnimalCompanion_BearCub")).toBeFalsy();
   });
 
+  it("lists every follower number and removes then re-adds Vinters (45) cleanly", () => {
+    const doc = petSave();
+    const coyote = Model.pcs(doc)[0];
+    const byId = () => Object.fromEntries(Model.followerRoster(doc).numbered.map(e => [e.id, e]));
+    expect(Object.keys(byId()).length).toBe(54);
+    expect(Object.values(byId()).every(e => e.name && e.code)).toBeTruthy();
+    // Numbers seen in real saves pin the order of the list.
+    expect(byId()["37"].code).toBe("MajorTomcat");
+    expect(byId()["44"].code).toBe("Di");
+    expect(byId()["45"].code).toBe("BearSuit");
+    expect(byId()["15"].state).toBe("active");
+
+    const { node } = Model.addOrReviveFollower(doc, "45", coyote);
+    const kennel = Fixtures.doc(`<save><animalCompanions><animaldata><follower>45</follower><pcName>Coyote</pcName><id>1</id></animaldata></animalCompanions></save>`);
+    doc.documentElement.append(doc.importNode(kennel.querySelector("animalCompanions"), true));
+    const kennelOwner = () => text(Model.animalCompanions(doc)[0], "pcName");
+    expect(Model.hasStatusEffect(coyote, "EFF_DLC1_AnimalCompanion_BearSuit")).toBeTruthy();
+    Model.removeFollower(doc, node);
+    expect(Model.getGlobal(doc, "G_FollowerStatus_BearSuit")).toBe("2");
+    expect(Model.hasStatusEffect(coyote, "EFF_DLC1_AnimalCompanion_BearSuit")).toBeFalsy();
+    expect(kennelOwner()).toBe("");
+    Model.addOrReviveFollower(doc, "45", coyote);
+    expect(Model.getGlobal(doc, "G_FollowerStatus_BearSuit")).toBe("1");
+    expect(kennelOwner()).toBe("Coyote");
+  });
+
   it("names followers in diff labels", () => {
     const a = petSave();
     const b = petSave();

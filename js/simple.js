@@ -19,6 +19,7 @@ const SimpleEditor = (() => {
   let invFilter = "", invCategory = "", invPage = 0, addQty = 1;
   let flagFilter = "", flagPage = 0;
   let petOwnerIdx = -1;
+  let followerFilter = "";
   let skillFilter = "";
   const traitFilter = { BCK_: "", QRK_: "", PRK_: "" };
   let pendingFocus = null;
@@ -1434,6 +1435,7 @@ const SimpleEditor = (() => {
               el("span.grow",
                 el("span.pet-title-row",
                   el("strong", item.name),
+                  el("span.muted", "#" + item.id),
                   el("span.pill.ok", `Following ${item.ownerPc ? Model.pcName(item.ownerPc) : (item.ownerName || "unknown")}`)),
                 item.bonus ? el("span.desc", item.bonus) : null),
               reassign,
@@ -1465,8 +1467,8 @@ const SimpleEditor = (() => {
         const badge = isActive
           ? el("span.pill.ok", `Following ${entry.activeItems[0].ownerPc ? Model.pcName(entry.activeItems[0].ownerPc) : entry.activeItems[0].ownerName}`)
           : isDead ? el("span.pill.err", "Dead")
-          : isKennel ? el("span.pill.warn", "At Kennel")
-          : el("span.pill", "Not tamed");
+          : isKennel ? el("span.pill.warn", entry.kind === "pet" ? "At Kennel" : "Dismissed")
+          : el("span.pill", entry.kind === "pet" ? "Not tamed" : "Not following");
 
         let btn;
         if (isActive) {
@@ -1488,6 +1490,47 @@ const SimpleEditor = (() => {
           btn);
       })));
 
+    const numberedCard = () => {
+      const rows = roster.numbered.map(entry => {
+        const active = entry.activeItems[0];
+        const row = el("div.row.follower-num-row", { dataset: { followerNum: entry.id, state: entry.state } },
+          el("strong.follower-num", "#" + entry.id),
+          portraitEl(entry.portrait, entry.name, { size: "md" }),
+          el("span.grow",
+            el("span.pet-title-row",
+              el("strong", entry.name),
+              active ? el("span.pill.ok", `Following ${active.ownerPc ? Model.pcName(active.ownerPc) : (active.ownerName || "unknown")}`)
+                : entry.state === "dead" ? el("span.pill.err", "Dead")
+                : entry.state === "kennel" ? el("span.pill.warn", entry.kind === "pet" ? "At Kennel" : "Dismissed") : null),
+            el("span.code", entry.code)),
+          active
+            ? el("button.btn.small", { type: "button", onclick: () => removePet(active) }, "Remove")
+            : el("button.btn.small", {
+                type: "button", disabled: !chosenOwner,
+                onclick: () => addPet(entry, entry.state === "dead" ? "Revived" : "Added"),
+              }, entry.state === "dead" ? "Revive & add" : "+ Add"));
+        return { row, hay: `#${entry.id} ${entry.name} ${entry.code}`.toLowerCase() };
+      });
+      const none = el("p.muted", "No followers match.");
+      const filterInput = el("input.trait-filter", {
+        type: "search", value: followerFilter, placeholder: "Filter by number or name…",
+        "aria-label": "Filter followers by number or name", dataset: { key: "filter-followers" },
+      });
+      const applyFilter = () => {
+        followerFilter = filterInput.value;
+        const q = followerFilter.trim().toLowerCase();
+        let shown = 0;
+        for (const { row, hay } of rows) { row.hidden = !hay.includes(q); if (!row.hidden) shown++; }
+        none.hidden = shown > 0;
+      };
+      filterInput.addEventListener("input", applyFilter);
+      applyFilter();
+      return card(`All followers by number (${rows.length})`,
+        el("p.hint", "Every follower number the game defines. New ones follow the squad member chosen at the top of this page. Story characters and unusual variants may not appear or may affect quests, so keep a backup save."),
+        filterInput,
+        el("div.rows.follower-num-list", rows.map(r => r.row), none));
+    };
+
     const animals = roster.entries.filter(e => e.kind === "pet");
     const specials = roster.entries.filter(e => e.kind === "follower");
 
@@ -1496,7 +1539,8 @@ const SimpleEditor = (() => {
       activeCard,
       deadCard,
       renderCatalogue(`Animal companions (${animals.length})`, animals),
-      renderCatalogue(`Special followers (${specials.length})`, specials));
+      renderCatalogue(`Special followers (${specials.length})`, specials),
+      numberedCard());
   }
 
   function renderAbilities(pc) {

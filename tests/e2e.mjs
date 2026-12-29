@@ -682,6 +682,24 @@ export function endToEnd({ savePath }) {
     check(out.xml.includes("<name>EFF_AnimalCompanion_MajorTomcat</name>"), "Major Tomcat passive bonus added");
   });
 
+  test("adds and removes followers from the numbered list", async page => {
+    await openFixture(page);
+    await page.click(".subtabs button:has-text('Pets & followers')");
+    equal(await page.locator(".follower-num-row").count(), 54, "all follower numbers listed");
+    await page.fill("[data-key='filter-followers']", "#44");
+    equal(await page.locator(".follower-num-row:visible").count(), 1, "filter by number");
+    const di = page.locator(".follower-num-row[data-follower-num='44']");
+    await di.locator("button:has-text('Add')").click();
+    equal(await di.getAttribute("data-state"), "active", "Di following");
+    let out = await download(page);
+    check(out.xml.includes("<follower>44</follower>"), "Di saved");
+    await di.locator("button:has-text('Remove')").click();
+    equal(await di.getAttribute("data-state"), "kennel", "Di dismissed");
+    out = await download(page);
+    check(!out.xml.includes("<follower>44</follower>"), "Di removed from save");
+    check(out.xml.includes("<k>G_FollowerStatus_Di</k><v>2</v>"), "Di marked dismissed");
+  });
+
   test("edits attributes and skills with segmented bars and clickable skill grid", async page => {
     await openFixture(page);
     // Click segment 8 on Strength bar.

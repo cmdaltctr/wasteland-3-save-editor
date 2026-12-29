@@ -639,7 +639,7 @@ const Model = (() => {
       effect: "EFF_AnimalCompanion_HoneyBadger", spiritEffect: "EFF_AnimalCompanion_HoneyBadger_SpiritAnimal" },
     { id: "17", name: "Young Bison", kind: "pet", where: "Knox Bison Ranch",
       bonus: "+5% Crit resistance (+10% with Spirit Animal)",
-      statusKey: "G_FollowerStatus_YoungBison",
+      statusKey: "G_FollowerStatus_Bison",
       effect: "EFF_AnimalCompanion_YoungBison", spiritEffect: "EFF_AnimalCompanion_YoungBison_SpiritAnimal" },
     { id: "13", name: "Waste Wolf", kind: "pet", where: "Bizarre Exterior / Aspen",
       bonus: "+5% Sneak attack damage (+10% with Spirit Animal)",
@@ -700,13 +700,54 @@ const Model = (() => {
       bonus: "Humanoid melee fighter" },
     { id: "23", name: "Cyborg Chicken", kind: "follower", where: "Sans Luxe / Colorado Springs",
       bonus: "Cyborg Chicken (collect 5 at Ranger HQ Coop for Poultron)" },
+    { id: "1",  name: "The Provost", kind: "follower", unique: true, where: "The Warrens",
+      bonus: "Revolver fighter whose shots can damage armour" },
+    { id: "2",  name: "Night Terror", kind: "follower", unique: true, where: "Steeltown DLC",
+      bonus: "Very tough melee fighter" },
+    { id: "44", name: "Di", kind: "follower", unique: true, where: "Steeltown DLC",
+      bonus: "Can use a repair kit ability",
+      statusKey: "G_FollowerStatus_Di" },
+    { id: "45", name: "Vinters (bear suit)", kind: "follower", unique: true, where: "Scrapyard by the Steeltown gates",
+      bonus: "+15 Fire, cold and energy resistance (+30 with Spirit Animal)",
+      statusKey: "G_FollowerStatus_BearSuit",
+      effect: "EFF_DLC1_AnimalCompanion_BearSuit", spiritEffect: "EFF_DLC1_AnimalCompanion_BearSuit_SpiritAnimal" },
+    { id: "46", name: "Pustule (proto-drool)", kind: "follower", unique: true, where: "Holy Detonation DLC",
+      bonus: "Former Ranger who benefits from Holy Radiation" },
+    { id: "49", name: "Uber Clone (Male)", kind: "follower", where: "Cheyenne Mountain (Holy Detonation DLC)",
+      bonus: "Bigger, tougher clone" },
+    { id: "50", name: "Uber Clone (Female)", kind: "follower", where: "Cheyenne Mountain (Holy Detonation DLC)",
+      bonus: "Bigger, tougher clone" },
+    { id: "51", name: "Flesh Prince (tumor)", kind: "follower", unique: true, where: "Cheyenne Mountain (Holy Detonation DLC)",
+      bonus: "Regeneration 10 (20 with Spirit Animal)",
+      effect: "EFF_DLC2_AnimalCompanion_FleshTumor", spiritEffect: "EFF_DLC2_AnimalCompanion_FleshTumor_SpiritAnimal" },
   ];
   const FOLLOWER_BY_ID = new Map(FOLLOWERS.map(f => [f.id, f]));
+  // Every follower number the game defines (its follower enum, read from the game's
+  // global-metadata.dat). 0 (not following) and 1000 (scripted scenes) are left out.
+  const FOLLOWER_NUMBERS = [
+    "TheProvost", "NightTerror", "Jola", "Quarex", "FADER", "GeneralClone", "ClonedChicken",
+    "AnimalCompanion_Chicken", "AnimalCompanion_Cat", "AnimalCompanion_Pig", "AnimalCompanion_Dog",
+    "AnimalCompanion_MountainGoat", "AnimalCompanion_WasteWolf", "AnimalCompanion_Wolverine",
+    "AnimalCompanion_BearCub", "AnimalCompanion_HoneyBadger", "AnimalCompanion_YoungBison",
+    "AnimalCompanion_TwoHeadedMountainGoat", "AnimalCompanion_CyborgChicken", "AnimalCompanion_Polly",
+    "AnimalCompanion_CyborgChicken_Torso", "AnimalCompanion_CyborgChicken_LeftArm",
+    "AnimalCompanion_CyborgChicken_LeftLeg", "AnimalCompanion_CyborgChicken_RightArm",
+    "AnimalCompanion_CyborgChicken_RightLeg", "AnimalCompanion_CyborgChicken_Voltron",
+    "AngelaDeth", "NitaGett", "Ralphy", "ClonedMale", "ClonedFemale", "BraveLittleToaster", "Woodson",
+    "SovietBot", "SaleneCrow", "GoldStandard", "MajorTomcat", "AnimalCompanion_ArmoredBison",
+    "AnimalCompanion_Fox", "AnimalCompanion_Doe", "AnimalCompanion_Stag", "AnimalCompanion_Rabbit",
+    "Robot_PartyPal", "Di", "BearSuit", "ProtoDrool", "RepairBot", "Iridium", "ClonedMaleUpgrade",
+    "ClonedFemaleUpgrade", "Tumor", "AnimalCompanion_MountainGoat_Radiated",
+    "AnimalCompanion_WasteWolf_Radiated", "AnimalCompanion_Wolverine_Radiated",
+  ].map((code, i) => ({ id: String(i + 1), code }));
+  // Names for the numbers that aren't in FOLLOWERS (story characters and variants).
   const EXTRA_FOLLOWER_NAMES = {
-    "1": "The Provost",
-    "19": "Cyborg Chicken", "21": "Cyborg Chicken", "22": "Cyborg Chicken",
-    "24": "Cyborg Chicken", "25": "Cyborg Chicken",
-    "38": "Bodacious",
+    "3": "Jola", "4": "Quarex", "5": "FADER", "6": "General Clone", "7": "Cloned Chicken",
+    "19": "Cyborg Chicken", "21": "Cyborg Chicken (torso)", "22": "Cyborg Chicken (left arm)",
+    "24": "Cyborg Chicken (right arm)", "25": "Cyborg Chicken (right leg)",
+    "27": "Angela Deth", "28": "Nita Gett", "29": "Ralphy", "33": "Woodson", "35": "Salene Crow",
+    "36": "Gold Standard", "38": "Armoured Bison", "47": "Repair Bot", "48": "Iridium",
+    "52": "Mountain Goat (radiated)", "53": "Waste Wolf (radiated)", "54": "Razorback (radiated)",
   };
 
   function followerInfo(id) {
@@ -792,9 +833,18 @@ const Model = (() => {
       return { ...def, state: "available", activeItems: [], portrait };
     });
 
+    const entryById = new Map(entries.map(e => [e.id, e]));
+    const numbered = FOLLOWER_NUMBERS.map(({ id, code }) => {
+      const activeItems = activeById.get(id) || [];
+      const known = entryById.get(id);
+      return known ? { ...known, code }
+        : { ...followerInfo(id), code, activeItems, portrait: followerPortrait(id), state: activeItems.length ? "active" : "available" };
+    });
+
     return {
       active: activeList,
       entries,
+      numbered,
       activeCount: activeList.length,
       deadCount: entries.filter(e => e.state === "dead").length,
       kennelCount: entries.filter(e => e.state === "kennel").length,
@@ -1578,7 +1628,7 @@ const Model = (() => {
     SKILL_RANK_COSTS, SKILL_CUMULATIVE_COSTS, skillPointCost, attributePointCost, intelligenceSkillPoints, spendAvailablePoints,
     PERK_ABILITIES, perkLaneInfo, perkCostsPoint, unmetPerks, hasPerk, addPerk, removePerk, setSinglePerk, abilities, hasAbility, addAbility, removeAbility,
     MUTATIONS, statusEffects, hasStatusEffect, addStatusEffect, removeStatusEffect,
-    FOLLOWERS, followers, animalCompanions, followerInfo, followerPortrait, followerOwnerName, followerOwnerPc, followerRoster, addOrReviveFollower, reassignFollower, removeFollower,
+    FOLLOWERS, FOLLOWER_NUMBERS, followers, animalCompanions, followerInfo, followerPortrait, followerOwnerName, followerOwnerPc, followerRoster, addOrReviveFollower, reassignFollower, removeFollower,
     GEAR_SLOTS, QUICK_SLOTS, slotLabel, equipped, equip, equipNew, unequip, duplicateToInventory, outfitOptions,
     modInfo, modFits, modOptions, itemMods, addMod, addModFromInventory, removeMod,
     vehicleSlot, setVehiclePart, cars, carName,
