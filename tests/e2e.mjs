@@ -22,7 +22,7 @@ async function fixtureBytes(page, xml) {
 async function open(page, bytes, name = "Quicksave1.xml") {
   // Each open gets a fresh document; wait for that rather than for markup a
   // previous open may have left behind.
-  await page.evaluate(() => { window.lastDoc = window.App && App.save ? App.save.doc : null; });
+  await page.evaluate(() => { window.lastDoc = App.save ? App.save.doc : null; });
   await page.setInputFiles("#fileInput", { name, mimeType: "application/octet-stream", buffer: bytes });
   await page.waitForFunction(() => App.save && App.save.doc !== window.lastDoc && document.querySelector("#view-simple .overview"));
 }
