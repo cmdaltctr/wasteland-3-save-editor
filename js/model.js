@@ -132,20 +132,21 @@ const Model = (() => {
     return addToCollection(doc, collection("appearances"), pieces);
   }
 
+  // The inventory compartments, in the order the game shows its tabs.
   const ITEM_CATEGORIES = [
     ["Weapons", /(^|_)Equip_Weapon_|_Weapon_/],
-    ["Armor", /Equip_Armor_/],
-    ["Trinkets", /Equip_(Trinket|WeirdScience)/],
-    ["Consumables", /Consumable_/],
+    ["Armor", /Equip_(Armor|Trinket|WeirdScience|CyborgTech|TutorialColdWeatherGear)/],
     ["Ammo", /^(ITM_)?Ammo/],
+    ["Consumables", /Consumable_|SkillBook/],
     ["Mods", /(Weapon|Armor)Mod_/],
-    ["Kodiak", /^ITM_Vehicle/],
-    ["Crafting", /Crafting|Recipe|^ITM_Scrap$/],
-    ["Collectibles", /CassetteTape|CreepyDoll|Lorebook|SkillBook/],
+    ["Junk", /(^|_)Junk(_|$)/],
   ];
+  // Recipes and crafting parts name the thing they make ("Recipe_Equip_Weapon_…"), so they go first.
+  const MISC_ITEM = /Recipe_|Crafting/;
   function itemCategory(code) {
+    if (MISC_ITEM.test(code)) return "Misc";
     for (const [name, re] of ITEM_CATEGORIES) if (re.test(code)) return name;
-    return "Other";
+    return "Misc";
   }
 
   // Squad & companions

@@ -1748,6 +1748,18 @@ const SimpleEditor = (() => {
     return inventoryCodeList;
   }
 
+  // One icon per compartment, keyed by category ("" is everything).
+  const INV_TAB_ICONS = {
+    "": '<path fill-rule="evenodd" d="M9 3h6v2.2A6 6 0 0 1 19 11v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-8a6 6 0 0 1 4-5.8V3zm2 1.5V5h2v-.5h-2zM8 14v4h8v-4H8z"/>',
+    Weapons: '<path d="M3 7h17l1 1v3h-7.5l-1 2H10l-1.2 6H4.5l2-8H3V7z"/>',
+    Armor: '<path d="M8 3l4 2.5L16 3l4 2.5-1.5 4V20a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V9.5L4 5.5 8 3z"/>',
+    Ammo: '<path d="M12 2c2.2 1.8 3.5 4.5 3.5 7.5V16h-7V9.5C8.5 6.5 9.8 3.8 12 2zM8 17.5h8V22H8v-4.5z"/>',
+    Consumables: '<path fill-rule="evenodd" d="M6 4h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v4.5a6 6 0 0 0 12 0V6H6zm6 5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>',
+    Mods: '<circle cx="12" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="3.534"/>',
+    Junk: '<path d="M9 3h6l-1.5 3.5h-3L9 3zm1.2 5h3.6c3.2 2.5 5.2 5.5 5.2 8.5 0 3-2.5 4.5-7 4.5s-7-1.5-7-4.5c0-3 2-6 5.2-8.5z"/>',
+    Misc: '<path d="M21 7.5A4.5 4.5 0 1 1 16.5 3v3.2l2 1.3H21z"/><path d="M14 10l-8.5 8.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>',
+  };
+
   function renderInventory() {
     const items = children(child(save(), "hostInventory"), "item");
 
@@ -1760,13 +1772,29 @@ const SimpleEditor = (() => {
     });
     picker.id = "inventory-picker";
 
-    const categories = ["", ...Model.ITEM_CATEGORIES.map(c => c[0]), "Other"];
-    const categorySelect = el("select", { "aria-label": "Category" },
-      categories.map(c => el("option", { value: c, selected: c === invCategory }, c || "All categories")));
+    const counts = { "": items.length };
+    for (const i of items) {
+      const c = Model.itemCategory(text(i, "templateName"));
+      counts[c] = (counts[c] || 0) + 1;
+    }
+    const tabs = el("div.inv-tabs", { role: "tablist", "aria-label": "Compartment" },
+      ["", ...Model.ITEM_CATEGORIES.map(c => c[0]), "Misc"].map(c => {
+        const icon = el("span.inv-tab-icon", { "aria-hidden": "true" });
+        icon.innerHTML = `<svg viewBox="0 0 24 24">${INV_TAB_ICONS[c]}</svg>`;
+        return el("button", {
+          type: "button", role: "tab", dataset: { category: c }, class: counts[c] ? "" : "empty",
+          onclick: () => { invCategory = c; invPage = 0; draw(); },
+        }, icon, el("span", c || "All"), el("span.count", counts[c] || 0));
+      }));
     const filter = el("input", { type: "search", placeholder: `Filter ${items.length} items…`, value: invFilter });
     const listWrap = el("div");
 
     const draw = () => {
+      for (const tab of tabs.children) {
+        const on = tab.dataset.category === invCategory;
+        tab.classList.toggle("active", on);
+        tab.setAttribute("aria-selected", on);
+      }
       const f = invFilter.toLowerCase();
       const shown = items.filter(i => {
         const code = text(i, "templateName");
@@ -1778,7 +1806,6 @@ const SimpleEditor = (() => {
       pagedList(listWrap, shown, invPage, INV_PER_PAGE, setPage, itemRows, "No matching items.");
     };
     filter.oninput = () => { invFilter = filter.value; invPage = 0; draw(); };
-    categorySelect.onchange = () => { invCategory = categorySelect.value; invPage = 0; draw(); };
     draw();
 
     return el("div",
@@ -1787,7 +1814,7 @@ const SimpleEditor = (() => {
         picker,
         el("p.hint", "Outfits, tapes, dolls, Kodiak parts and recipes are under ", toView("Collectibles", "collectibles"), ".")),
       moddedItemsCard(items),
-      card("Items", el("div.filters", filter, categorySelect), listWrap));
+      card("Items", tabs, el("div.filters", filter), listWrap));
   }
 
   function addItem(code, qty = addQty) {

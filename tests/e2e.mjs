@@ -241,6 +241,21 @@ export function endToEnd({ savePath }) {
     check(/<templateName>ITM_Consumable_Healing_MedHypo<\/templateName><slot>0<\/slot><ammoLoaded>0<\/ammoLoaded><quantity>7<\/quantity><uid>[0-9a-f-]{36}<\/uid>/.test(out.xml), "new item in xml");
   });
 
+  test("inventory tabs show one compartment at a time", async page => {
+    await openFixture(page);
+    await page.click(".subtabs button:has-text('Inventory')");
+    const count = async c => +(await page.textContent(`.inv-tabs button[data-category='${c}'] .count`));
+    const all = await count("");
+    check(all > 0, "the All tab counts every item");
+    let sum = 0;
+    for (const c of ["Weapons", "Armor", "Ammo", "Consumables", "Mods", "Junk", "Misc"]) sum += await count(c);
+    equal(sum, all, "compartment counts add up to All");
+    await page.click(".inv-tabs button[data-category='Weapons']");
+    equal(await page.getAttribute(".inv-tabs button.active", "data-category"), "Weapons", "active tab");
+    const shown = await page.$$eval(".inv-tabs ~ div .rows > .row", rows => rows.length);
+    check(shown > 0 && shown <= await count("Weapons"), "only weapons are listed");
+  });
+
   test("toggles a mutation and adds a perk with its ability", async page => {
     await openFixture(page);
     await page.click(".toggle:has-text('Third Eye')");

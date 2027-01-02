@@ -97,9 +97,14 @@ describe("Inventory", () => {
     expect(Model.itemCategory("ITM_Equip_Armor_Helmet_Light_Tier6-1_RangerHelmet")).toBe("Armor");
     expect(Model.itemCategory("ITM_Consumable_Healing_MedicPack")).toBe("Consumables");
     expect(Model.itemCategory("Ammo556mm")).toBe("Ammo");
-    expect(Model.itemCategory("ITM_Scrap")).toBe("Crafting");
-    expect(Model.itemCategory("ITM_VehicleHood_WolfSkull")).toBe("Kodiak");
-    expect(Model.itemCategory("ITM_Something_Odd")).toBe("Other");
+    expect(Model.itemCategory("ITM_Scrap")).toBe("Misc");
+    expect(Model.itemCategory("ITM_Equip_Trinket_Clown_Nose")).toBe("Armor");
+    expect(Model.itemCategory("ITM_WeaponMod_Ranged_Scope_Tier1")).toBe("Mods");
+    expect(Model.itemCategory("ITM_Junk_Generic_Tier1_BrokenToaster")).toBe("Junk");
+    expect(Model.itemCategory("ITM_SkillBook_Barter")).toBe("Consumables");
+    expect(Model.itemCategory("ITM_DLC1_Recipe_Equip_Weapon_Bladed_IgnitionSpear_Elite_Tier5")).toBe("Misc");
+    expect(Model.itemCategory("ITM_VehicleHood_WolfSkull")).toBe("Misc");
+    expect(Model.itemCategory("ITM_Something_Odd")).toBe("Misc");
   });
 });
 
